@@ -1,0 +1,17 @@
+# Foundry
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+contracts/lcov.info
+
+# Node
+node_modules/
+dist/
+.next/
+coverage/
+
+# Secrets — never commit keys
+.env
+.env.*
+!.env.example
+*.key
