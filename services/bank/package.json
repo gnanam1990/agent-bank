@@ -1,0 +1,37 @@
+{
+  "name": "@agent-bank/bank",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent Bank account API, request relay, chain indexer and webhook outbox for the Base Sepolia Stock Allowance.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "start": "tsx src/server.ts",
+    "demo": "tsx scripts/demo.ts",
+    "gen:abi": "tsx scripts/gen-abi.ts"
+  },
+  "dependencies": {
+    "@agent-bank/market-data": "0.1.0",
+    "@agent-bank/sdk": "0.1.0",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "ox": "^0.14.67",
+    "viem": "^2.58.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

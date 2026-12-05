@@ -2,6 +2,8 @@
 contracts/out/
 contracts/cache/
 contracts/broadcast/*/31337/
+# Simulations use throwaway keys; only real Base Sepolia broadcasts are evidence worth keeping.
+contracts/broadcast/**/dry-run/
 contracts/lcov.info
 
 # Node
@@ -9,6 +11,11 @@ node_modules/
 dist/
 .next/
 coverage/
+
+# Bank runtime state: SQLite database and demo state (holds agent API keys)
+services/bank/data/
+*.sqlite
+*.sqlite-*
 
 # Secrets — never commit keys
 .env

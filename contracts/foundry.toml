@@ -12,6 +12,11 @@ remappings = [
   "openzeppelin-contracts/=lib/openzeppelin-contracts/",
 ]
 
+fs_permissions = [
+  { access = "read", path = "./test/fixtures" },
+  { access = "read", path = "./deployments" },
+]
+
 [fuzz]
 runs = 512
 
