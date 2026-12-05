@@ -110,7 +110,8 @@ function Write-DeploymentRecord {
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   $target = Join-Path $dir 'base-sepolia.json'
   $temp = "$target.tmp"
-  ($record | ConvertTo-Json) | Set-Content -LiteralPath $temp -Encoding UTF8
+  # UTF-8 without a byte-order mark: Windows PowerShell 5's -Encoding UTF8 adds one, which JSON.parse rejects.
+  [System.IO.File]::WriteAllText($temp, ($record | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
   Move-Item -LiteralPath $temp -Destination $target -Force
   Write-Host "Deployed StockAllowancePlans at $plans (tx $($creates[0].hash)). Recorded in $target"
 }

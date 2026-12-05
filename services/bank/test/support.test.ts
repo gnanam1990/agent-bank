@@ -36,6 +36,9 @@ describe("loadConfig", () => {
       expect(readDeploymentRecord(file)).toBeUndefined();
       writeFileSync(file, JSON.stringify({ plans: PLANS, blockNumber: 5 }));
       expect(readDeploymentRecord(file)).toEqual({ plans: PLANS, blockNumber: 5 });
+      // Windows PowerShell 5 and Notepad save UTF-8 with a byte-order mark, which JSON.parse rejects.
+      writeFileSync(file, `﻿${JSON.stringify({ plans: PLANS, blockNumber: 6 })}`);
+      expect(readDeploymentRecord(file)).toEqual({ plans: PLANS, blockNumber: 6 });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
