@@ -77,6 +77,7 @@ export function buildBank(config: BankConfig, overrides: BankOverrides = {}): Ba
       log,
     });
 
+  store.bindDeployment(chain.chainId, chain.plansAddress);
   const token = { address: BASE_SEPOLIA.usdc, symbol: "USDC", decimals: BASE_SEPOLIA.usdcDecimals };
   const view: ViewContext = { store, chainId: chain.chainId, plansAddress: chain.plansAddress, explorerUrl: config.explorerUrl, token };
   const auth = new Auth({ store, chain, nowSec, publicUrl: config.publicUrl });

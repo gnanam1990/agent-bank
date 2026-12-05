@@ -103,7 +103,8 @@ export class Indexer {
     store.insertCorrection("reorg", e.event_key, { name: e.name, planId: e.plan_id, blockNumber: e.block_number, storedHash: e.block_hash, canonicalHash, wasConfirmed: e.confirmed === 1 }, now);
     if (e.name !== "Spent") return;
     const requestId = (JSON.parse(e.args) as { requestId?: string }).requestId;
-    const request = requestId ? store.findRequestByChainId(e.plan_id, requestId.toLowerCase()) : undefined;
+    const owner = e.owner ?? store.planOwner(e.plan_id);
+    const request = requestId && owner ? store.findRequestByChainId(owner, e.plan_id, requestId.toLowerCase()) : undefined;
     if (request?.status === "confirmed") {
       // The debit left the canonical chain; the reconciler re-checks requestUsed and the receipt.
       store.updateRequest(request.id, { status: "pending_reconciliation", reason: "reorg", updated_at: now });
@@ -185,7 +186,7 @@ export class Indexer {
       now,
     );
 
-    const request = store.findRequestByChainId(e.plan_id, requestId);
+    const request = owner ? store.findRequestByChainId(owner, e.plan_id, requestId) : undefined;
     if (request && request.status !== "confirmed") {
       store.updateRequest(request.id, { status: "confirmed", tx_hash: e.tx_hash, tx_status: "confirmed", block_number: String(e.block_number), updated_at: now });
     }

@@ -69,7 +69,7 @@ export class RequestService {
 
     const payloadHash = hashPayload(input);
     const existing = store.findRequestByKey(caller.owner, OPERATION, input.idempotencyKey);
-    if (existing) return { row: replay(existing, payloadHash), created: false };
+    if (existing) return { row: replay(existing, caller, payloadHash), created: false };
 
     const signer = await this.recoverCaller(caller, input);
     const row = this.newRow(caller, input, signer, payloadHash);
@@ -79,7 +79,7 @@ export class RequestService {
       if (!isUniqueViolation(err)) throw err;
       const raced = store.findRequestByKey(caller.owner, OPERATION, input.idempotencyKey);
       if (!raced) throw err;
-      return { row: replay(raced, payloadHash), created: false };
+      return { row: replay(raced, caller, payloadHash), created: false };
     }
 
     await this.serialize(row.plan_id, () => this.process(row, caller, input));
@@ -121,6 +121,12 @@ export class RequestService {
         });
         return;
       }
+    }
+    // The request ID is hash(planId, key), so a used ID proves nothing about a row whose owner does not own the plan.
+    const snap = await chain.readPlan(BigInt(row.plan_id));
+    if (!snap || !same(snap.plan.owner, row.owner)) {
+      store.updateRequest(row.id, { status: "refused", blocked_by: "policy", reason: "plan_not_found", message: "No plan with this ID exists for this owner.", updated_at: now });
+      return;
     }
     if (await chain.isRequestUsed(BigInt(row.plan_id), row.request_id as Hex)) {
       store.updateRequest(row.id, { ...SETTLED, status: "confirmed", tx_status: row.tx_hash ? "confirmed" : "unknown", updated_at: now });
@@ -338,8 +344,12 @@ function validateInput(input: SubmitInput): void {
   }
 }
 
-function replay(existing: RequestRow, payloadHash: string): RequestRow {
-  if (existing.payload_hash !== payloadHash) {
+/**
+ * Idempotency keys are unique per owner, so another agent of the same owner can hit one. Only the agent that
+ * made the request gets it back; anyone else gets the same conflict as for different input, which reveals nothing.
+ */
+function replay(existing: RequestRow, caller: AgentCaller, payloadHash: string): RequestRow {
+  if (existing.agent_id !== caller.agentId || existing.payload_hash !== payloadHash) {
     throw new RequestError(409, "idempotency_conflict", "this idempotency key was already used with different input");
   }
   return existing;
