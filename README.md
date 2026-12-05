@@ -12,8 +12,8 @@ Built for Base Stocks Maxxing (Agentic Stock Finance track). Testnet only; simul
 | --- | --- |
 | 1 · Wallet and permission | Done on a Base Sepolia fork with the real SpendPermissionManager and a Coinbase Smart Wallet. Deploy script ready and dry-run against live Base Sepolia; live deploy pending a funded deployer. |
 | 2 · Plan and replacement | Contract done, tests B01–B08 pass. |
-| 3 · Data and receipt integrity | Market-data reader and observation signer done (`services/market-data`): reads TSLAc live from Base Mainnet, skips with reasons, signs only live passing reads. A TS-signed observation settles a debit in Foundry. Receipt rendering waits for the dashboard (slice 4). |
-| 4 · Interfaces and recovery | Not started. |
+| 3 · Data and receipt integrity | Market-data reader and observation signer done (`services/market-data`): reads TSLAc live from Base Mainnet, skips with reasons, signs only live passing reads. The bank indexes `Spent` events into receipts with simulated paper fills and survives reorgs. |
+| 4 · Interfaces and recovery | Bank API, indexer, webhooks, SDK, MCP adapter, owner dashboard and the scripted judge walkthrough done. The full story (A 12 → handover → B 10 refused → stale skip → B 8 → A refused) passes end to end on a local Base Sepolia fork with live TSLAc data. |
 | 5 · Arc and CCTP | Not started. |
 
 ## Layout
@@ -30,6 +30,14 @@ Built for Base Stocks Maxxing (Agentic Stock Finance track). Testnet only; simul
   - `src/policy.ts` — skip reasons: paused, missing or future timestamp, stale, non-positive price, incomplete round, closed session
   - `src/observation.ts`, `src/service.ts` — EIP-712 observation bound to plan, request, version and asset; fixtures are never signed
   - `src/paper.ts` — simulated quantity = spend ÷ per-token NAV (no second multiplier, D04)
+- `services/bank/` — the bank: Hono HTTP API, SQLite store (`node:sqlite`), relayer, indexer and webhook outbox
+  - `src/api.ts` — owner sign-in, agents and API keys, plan/handover/revoke calldata, spend requests, receipts, statement, webhooks
+  - `src/requests.ts` — agent spend pipeline: idempotency, per-plan serialization, policy refusals, market observation, simulate, relay, reconcile
+  - `src/indexer.ts` — confirmed `Spent`/mandate events → receipts, paper fills, ledger postings and webhooks; reorg-safe
+  - `scripts/demo.ts` — the scripted judge walkthrough (owner setup and the whole story)
+- `packages/sdk/` — typed client (`BankClient`) that signs spend requests locally with the agent's key
+- `services/mcp/` — MCP stdio server with `budget_lookup`, `spend_request` and `receipt_lookup` tools for an agent
+- `apps/web/` — owner dashboard and public agent page
 
 ## Run
 
@@ -59,6 +67,65 @@ npm run fixtures:contracts     # regenerate contracts/test/fixtures/ts-observati
 ```
 
 `sign` reads `OBSERVATION_SIGNER_PRIVATE_KEY` from the repo's local `.env` and refuses to sign skips and fixtures.
+
+All TypeScript workspaces at once, from the repo root:
+
+```powershell
+npm install
+npm run typecheck
+npm test
+```
+
+### Bank and judge walkthrough
+
+Copy `.env.example` to `.env` and fill it locally (never paste keys into chat). The bank needs
+`RELAYER_PRIVATE_KEY` (gas only) and `OBSERVATION_SIGNER_PRIVATE_KEY`; it reads the plans address and start block
+from `contracts/deployments/base-sepolia.json`, or from `PLANS_ADDRESS` and `INDEXER_START_BLOCK`.
+
+```powershell
+npm start -w @agent-bank/bank          # API on http://localhost:8787, indexer and webhook loops
+```
+
+The walkthrough plays the owner with `OWNER_PRIVATE_KEY` and the agents with `AGENT_A_PRIVATE_KEY` and
+`AGENT_B_PRIVATE_KEY`. It creates the owner's Smart Wallet, signs in, registers `scout-a` and `scout-b`, creates a
+20 test USDC weekly plan, then runs the story and prints every transaction link and receipt. Fund the wallet it
+prints with test USDC from https://faucet.circle.com first.
+
+```powershell
+npm run demo -w @agent-bank/bank                        # setup + story
+npm run demo -w @agent-bank/bank -- --step story         # story again on the saved plan
+npm run demo -w @agent-bank/bank -- --step setup --fresh-plan
+```
+
+Agent API keys and the plan ID are kept in `services/bank/data/demo-state.json` (gitignored). The stale-data step
+needs `ALLOW_FIXTURES=1`. On a weekend, the live market gate skips every request by design; for a rehearsal only,
+`MARKET_SESSION_ALWAYS_OPEN=1` lifts the session check and marks every affected observation.
+
+**Rehearsal on a local fork.** Start `anvil --fork-url https://sepolia.base.org --port 8546 --chain-id 84532
+--block-time 2`, deploy with `deploy-base-sepolia.ps1 -Broadcast -EnvFile <fork env>`, point a separate env file
+at the fork (`BANK_ENV_FILE` for the bank, `DEMO_ENV_FILE` for the demo), and pass `--rehearsal-fund` to the demo
+so it funds the fork wallet. `--rehearsal-fund` refuses to run against anything but Anvil. Move the fork's
+deployment record and `broadcast/…/84532` logs out of the repo afterwards: they are not Base Sepolia evidence.
+
+### Owner dashboard and public agent page
+
+```powershell
+npm run dev -w @agent-bank/web         # http://localhost:5173, talks to VITE_BANK_URL (default http://localhost:8787)
+```
+
+The owner signs in with a browser wallet (the EOA that owns the Smart Wallet), sees the plan, remaining allowance,
+every request with its reason, receipts with explorer links and paper fills, and the mandate history; creates
+plans, hands a plan to another agent or revokes it (each a wallet transaction from the owner's own key); and manages
+agents and webhooks. Each agent has a public page at `/agents/<handle>`.
+
+### Agent MCP server
+
+```powershell
+npm start -w @agent-bank/mcp           # stdio; reads BANK_URL, AGENT_BANK_API_KEY, AGENT_PRIVATE_KEY, AGENT_PLAN_ID
+```
+
+Add it to an MCP client as a stdio command (`npx tsx services/mcp/src/server.ts`). The agent's key signs requests
+inside that process and never goes to the bank.
 
 ## Market data
 

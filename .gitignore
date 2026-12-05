@@ -12,6 +12,11 @@ dist/
 .next/
 coverage/
 
+# Bank runtime state: SQLite database and demo state (holds agent API keys)
+services/bank/data/
+*.sqlite
+*.sqlite-*
+
 # Secrets — never commit keys
 .env
 .env.*

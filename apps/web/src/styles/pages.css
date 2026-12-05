@@ -1,0 +1,231 @@
+/* ---------------------------------------------------------------- agents, secrets, receipts */
+
+.agent-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.avatar {
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--hero-bg);
+  color: var(--hero-fg);
+  display: inline-grid;
+  place-items: center;
+  font-weight: 800;
+}
+
+.avatar-small {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.avatar-large {
+  width: 7rem;
+  height: 7rem;
+  font-size: 2.2rem;
+}
+
+.secret {
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0.8rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.secret-warning {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.secret-value {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  word-break: break-all;
+  background: var(--surface-2);
+  padding: 0.5rem;
+  border-radius: var(--radius-sm);
+}
+
+.receipt,
+.mandate-item,
+.endpoint {
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 0.25rem;
+}
+
+.endpoint {
+  display: flex;
+}
+
+/* ---------------------------------------------------------------- sign in */
+
+.signin {
+  display: grid;
+  gap: calc(var(--space) * 1.5);
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .signin {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    padding-top: 4rem;
+  }
+}
+
+.signin-intro {
+  display: grid;
+  gap: 1rem;
+}
+
+.accent-word {
+  color: var(--accent);
+}
+
+.lead {
+  font-size: 1.1rem;
+  color: var(--muted);
+  max-width: 34rem;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.4rem;
+}
+
+.steps > li {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  gap: 0.8rem;
+}
+
+.step-no {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--muted);
+  padding-top: 0.15rem;
+}
+
+.step-body {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+}
+
+.step-body.stack-form {
+  justify-items: stretch;
+}
+
+.step-body.stack-form > button {
+  justify-self: start;
+}
+
+/* ---------------------------------------------------------------- public agent page */
+
+.public-page {
+  display: grid;
+  gap: var(--space);
+  max-width: 760px;
+}
+
+.profile-card {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 6px solid var(--hero-bg);
+  border-radius: var(--radius-lg);
+  padding: calc(var(--space) * 1.4);
+  box-shadow: var(--shadow);
+}
+
+@media (min-width: 640px) {
+  .profile-card {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.profile-body {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.profile-handle {
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- live status toast */
+
+.status-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  width: min(42rem, calc(100% - 2rem));
+  z-index: 20;
+}
+
+.status-toast {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  background: var(--hero-bg);
+  color: var(--hero-fg);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.8rem;
+  box-shadow: 0 16px 40px -16px color-mix(in srgb, var(--second) 70%, transparent);
+  animation: toast-in 300ms var(--ease);
+}
+
+.status-toast .btn-ghost {
+  color: var(--hero-fg);
+  margin-left: auto;
+}
+
+.status-text {
+  overflow-wrap: anywhere;
+}
+
+.status-dot {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--hero-fg);
+}
+
+.status-success .status-dot {
+  background: #3ccf8e;
+}
+
+.status-error .status-dot {
+  background: #ff6b76;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

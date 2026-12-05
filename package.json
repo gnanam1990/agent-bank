@@ -1,0 +1,20 @@
+{
+  "name": "agent-bank",
+  "private": true,
+  "description": "Agent Bank Stock Allowance: owner plans on Base Sepolia that survive agent handover.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "workspaces": [
+    "services/market-data",
+    "packages/sdk",
+    "services/bank",
+    "services/mcp",
+    "apps/web"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

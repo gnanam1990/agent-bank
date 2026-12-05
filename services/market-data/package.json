@@ -4,6 +4,9 @@
   "private": true,
   "description": "Reads a Coinbase tokenized stock's NAV feed on Base Mainnet and signs short-lived observations for the Base Sepolia Stock Allowance contract.",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "engines": {
     "node": ">=22"
   },
