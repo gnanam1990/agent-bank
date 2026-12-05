@@ -2,6 +2,8 @@
 contracts/out/
 contracts/cache/
 contracts/broadcast/*/31337/
+# Simulations use throwaway keys; only real Base Sepolia broadcasts are evidence worth keeping.
+contracts/broadcast/**/dry-run/
 contracts/lcov.info
 
 # Node

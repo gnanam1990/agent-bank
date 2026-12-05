@@ -10,7 +10,7 @@ Built for Base Stocks Maxxing (Agentic Stock Finance track). Testnet only; simul
 
 | Slice | State |
 | --- | --- |
-| 1 · Wallet and permission | Done on a Base Sepolia fork with the real SpendPermissionManager and a Coinbase Smart Wallet. Live signed run pending a funded deployer. |
+| 1 · Wallet and permission | Done on a Base Sepolia fork with the real SpendPermissionManager and a Coinbase Smart Wallet. Deploy script ready and dry-run against live Base Sepolia; live deploy pending a funded deployer. |
 | 2 · Plan and replacement | Contract done, tests B01–B08 pass. |
 | 3 · Data and receipt integrity | Market-data reader and observation signer done (`services/market-data`): reads TSLAc live from Base Mainnet, skips with reasons, signs only live passing reads. A TS-signed observation settles a debit in Foundry. Receipt rendering waits for the dashboard (slice 4). |
 | 4 · Interfaces and recovery | Not started. |
@@ -80,6 +80,30 @@ npm run fixtures:contracts     # regenerate contracts/test/fixtures/ts-observati
   reported, while the price gate is the registry pause. The signer will sign for any plan and request ID it is
   given; that is safe because a debit still needs the current agent's signature, but it means the signer is an
   availability gate, not an authorization.
+
+## Deploy to Base Sepolia
+
+```powershell
+./scripts/deploy-base-sepolia.ps1                     # dry run against live Base Sepolia, sends nothing
+./scripts/deploy-base-sepolia.ps1 -Broadcast          # deploy
+./scripts/deploy-base-sepolia.ps1 -Broadcast -Verify  # deploy and verify on Basescan
+```
+
+The wrapper loads the repo's `.env` for that run only and restores the environment afterwards. Keys travel by
+environment, never on the command line. Fill `.env` from `.env.example`:
+
+- `DEPLOYER_PRIVATE_KEY`: a wallet holding a little Base Sepolia ETH (the dry run estimated about 3.0M gas,
+  roughly 0.00003 ETH). It pays gas and gets no authority over plans.
+- `OBSERVATION_SIGNER_ADDRESS`, or `OBSERVATION_SIGNER_PRIVATE_KEY`, from which only the address is used. It must
+  differ from the deployer.
+- `MAX_OBSERVATION_AGE`: optional, default 90000 seconds. The script refuses anything below the market-data
+  service's 25-hour window or above 7 days.
+
+`contracts/script/DeployStockAllowancePlans.s.sol` refuses the wrong chain, missing manager or USDC code, a zero
+signer or a signer equal to the deployer. After a broadcast, the wrapper records the deployment in
+`contracts/deployments/base-sepolia.json` only if the receipt shows success and the contract read back from the
+chain has the expected manager and USDC. Foundry's broadcast log sits alongside it. A dry run with no keys in
+`.env` simulates with throwaway keys. The whole broadcast path was rehearsed on a local Anvil fork of Base Sepolia.
 
 ## How a debit is authorized
 
