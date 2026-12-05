@@ -155,6 +155,24 @@ export class Store {
     this.db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)").run(String(SCHEMA_VERSION));
   }
 
+  /**
+   * Tie this database to one plans contract. Plan IDs restart at 1 on a redeploy, so rows indexed for an old
+   * contract would be read as plans of the new one; a mismatch stops the bank instead.
+   */
+  bindDeployment(chainId: number, plansContract: string): void {
+    const deployment = `${chainId}:${plansContract.toLowerCase()}`;
+    const recorded = this.one<{ value: string }>("SELECT value FROM meta WHERE key = 'deployment'", {})?.value;
+    if (recorded === undefined && this.one("SELECT 1 AS found FROM chain_events LIMIT 1", {}) !== undefined) {
+      // Events from before the binding existed could belong to any contract; never adopt them silently.
+      throw new Error(`This database holds indexed events but no recorded deployment; point BANK_DB_PATH at a new file for ${deployment}.`);
+    }
+    this.db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('deployment', ?)").run(deployment);
+    const bound = this.one<{ value: string }>("SELECT value FROM meta WHERE key = 'deployment'", {})?.value;
+    if (bound !== deployment) {
+      throw new Error(`This database was indexed for a different deployment (${bound}); point BANK_DB_PATH at a new file for ${deployment}.`);
+    }
+  }
+
   close(): void {
     this.db.close();
   }
@@ -293,8 +311,16 @@ export class Store {
     });
   }
 
-  findRequestByChainId(planId: string, requestId: string): RequestRow | undefined {
-    return this.one("SELECT * FROM requests WHERE plan_id = :planId AND request_id = :requestId", { planId, requestId });
+  /**
+   * The owner's request behind an on-chain request ID. Scoped by owner: the ID is hash(planId, idempotencyKey),
+   * so another owner's agent can file a (refused) request with the same plan and key.
+   */
+  findRequestByChainId(owner: string, planId: string, requestId: string): RequestRow | undefined {
+    return this.one("SELECT * FROM requests WHERE lower(owner) = lower(:owner) AND plan_id = :planId AND request_id = :requestId", {
+      owner,
+      planId,
+      requestId,
+    });
   }
 
   listRequests(filter: { owner: string; planId?: string }): RequestRow[] {

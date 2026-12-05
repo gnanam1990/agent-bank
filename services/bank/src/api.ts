@@ -187,9 +187,27 @@ export function createApi(deps: ApiDeps): Hono<Env> {
   });
   app.notFound((c) => c.json(errorBody("not_found", "No such route."), 404));
 
-  const readOwnedPlan = async (planId: bigint, ownerAddress: Address): Promise<PlanView> => {
+  /** Every signer a plan has had, from its canonical PlanCreated and AgentReplaced logs (lowercase). */
+  const signersOf = (planId: bigint): Set<string> => {
+    const events = store.listEvents({ planIds: [planId.toString()], names: ["PlanCreated", "AgentReplaced"] }).filter((e) => e.superseded === 0);
+    const signers = events.flatMap((e) => {
+      const a = JSON.parse(e.args) as { signer?: string; oldSigner?: string; newSigner?: string };
+      return [a.signer, a.oldSigner, a.newSigner].filter((s): s is string => typeof s === "string");
+    });
+    return new Set(signers.map((s) => s.toLowerCase()));
+  };
+
+  /**
+   * An owner reads any plan of theirs. An agent reads only plans it is or was the agent of: a former agent keeps
+   * read access so its SDK can still sign and be told why it is refused, but never sees plans it was not given.
+   */
+  const readVisiblePlan = async (planId: bigint, p: Principal): Promise<PlanView> => {
     const snap = await chain.readPlan(planId);
-    if (!snap || getAddress(snap.plan.owner) !== ownerAddress) throw new HttpError(404, "plan_not_found", "No plan with this ID exists for this owner.");
+    const ownsIt = snap !== undefined && getAddress(snap.plan.owner) === p.owner;
+    const assigned =
+      p.kind === "owner" ||
+      (snap !== undefined && (getAddress(snap.plan.signer) === getAddress(p.signer) || signersOf(planId).has(p.signer.toLowerCase())));
+    if (!snap || !ownsIt || !assigned) throw new HttpError(404, "plan_not_found", "No plan with this ID is visible to this caller.");
     return planView(view, planId, snap, deps.nowSec());
   };
 
@@ -294,10 +312,10 @@ export function createApi(deps: ApiDeps): Hono<Env> {
 
   // ------------------------------------------------------------------ owner or agent
 
-  app.get("/v1/plans/:id", async (c) => c.json(await readOwnedPlan(planIdParam(c), anyPrincipal(c).owner)));
+  app.get("/v1/plans/:id", async (c) => c.json(await readVisiblePlan(planIdParam(c), anyPrincipal(c))));
   app.get("/v1/plans/:id/receipts", async (c) => {
     const planId = planIdParam(c);
-    await readOwnedPlan(planId, anyPrincipal(c).owner);
+    await readVisiblePlan(planId, anyPrincipal(c));
     const receipts = store.listEvents({ planIds: [planId.toString()], names: ["Spent"] }).map((e) => receiptView(view, e));
     return c.json({ receipts });
   });
@@ -332,7 +350,8 @@ export function createApi(deps: ApiDeps): Hono<Env> {
     const plans: PlanView[] = [];
     for (const id of store.listOwnerPlanIds(ownerAddress)) {
       const snap = await chain.readPlan(BigInt(id));
-      if (snap) plans.push(planView(view, BigInt(id), snap, deps.nowSec()));
+      // The stored PlanCreated is a hint; the contract's current owner decides what this owner may see.
+      if (snap && getAddress(snap.plan.owner) === ownerAddress) plans.push(planView(view, BigInt(id), snap, deps.nowSec()));
     }
     return plans;
   }

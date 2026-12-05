@@ -82,15 +82,27 @@ export function paperFillView(row: PaperFillRow): PaperFillView {
   };
 }
 
-/** The canonical, non-superseded Spent event for a request, if the chain has one. */
-function spentEventFor(store: Store, planId: string, requestId: string): ChainEventRow | undefined {
+function eventOwner(store: Store, e: ChainEventRow): string | undefined {
+  return e.owner ?? store.planOwner(e.plan_id);
+}
+
+/**
+ * The canonical, non-superseded Spent event for a request, if the chain has one. It must be the request owner's:
+ * the request ID is hash(planId, idempotencyKey), which another owner's agent can reproduce on a refused request.
+ */
+function spentEventFor(store: Store, row: RequestRow): ChainEventRow | undefined {
   return store
-    .listEvents({ planIds: [planId], names: ["Spent"] })
-    .find((e) => e.superseded === 0 && (JSON.parse(e.args) as { requestId?: string }).requestId?.toLowerCase() === requestId.toLowerCase());
+    .listEvents({ planIds: [row.plan_id], names: ["Spent"] })
+    .find(
+      (e) =>
+        e.superseded === 0 &&
+        (JSON.parse(e.args) as { requestId?: string }).requestId?.toLowerCase() === row.request_id.toLowerCase() &&
+        eventOwner(store, e)?.toLowerCase() === row.owner.toLowerCase(),
+    );
 }
 
 export function requestView(ctx: ViewContext, row: RequestRow): RequestView {
-  const spent = spentEventFor(ctx.store, row.plan_id, row.request_id);
+  const spent = spentEventFor(ctx.store, row);
   const fill = spent && spent.confirmed === 1 ? ctx.store.findPaperFill(spent.event_key) : undefined;
   return {
     id: row.id,
@@ -139,8 +151,8 @@ interface SpentArgs {
 
 export function receiptView(ctx: ViewContext, row: ChainEventRow): ReceiptView {
   const a = JSON.parse(row.args) as SpentArgs;
-  const owner = row.owner ?? ctx.store.planOwner(row.plan_id) ?? "";
-  const request = ctx.store.findRequestByChainId(row.plan_id, a.requestId.toLowerCase()) ?? ctx.store.findRequestByChainId(row.plan_id, a.requestId);
+  const owner = eventOwner(ctx.store, row) ?? "";
+  const request = owner ? ctx.store.findRequestByChainId(owner, row.plan_id, a.requestId.toLowerCase()) : undefined;
   const fill = row.confirmed === 1 ? ctx.store.findPaperFill(row.event_key) : undefined;
   return {
     chainId: row.chain_id,
