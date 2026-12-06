@@ -81,7 +81,8 @@ interface DeploymentRecord {
 /** contracts/deployments/base-sepolia.json, written by scripts/deploy-base-sepolia.ps1 after a confirmed deploy. */
 export function readDeploymentRecord(path: string): DeploymentRecord | undefined {
   if (!existsSync(path)) return undefined;
-  return JSON.parse(readFileSync(path, "utf8")) as DeploymentRecord;
+  // Windows PowerShell 5 and Notepad write UTF-8 with a byte-order mark, which JSON.parse rejects.
+  return JSON.parse(readFileSync(path, "utf8").replace(/^﻿/, "")) as DeploymentRecord;
 }
 
 export class ConfigError extends Error {

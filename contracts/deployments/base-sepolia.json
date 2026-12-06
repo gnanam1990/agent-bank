@@ -1,0 +1,12 @@
+{
+    "chainId":  84532,
+    "plans":  "0xffe55606a9e426371d98f8af88c199ea984907ec",
+    "transactionHash":  "0xb7585e62a7c38968c842f39a1a8e2255bc269a326fcd2e3ed62eb1b8acf99dd4",
+    "blockNumber":  67767014,
+    "deployer":  "0x30ac171e3e7523477017e42d6075941efb2bdef7",
+    "manager":  "0xf85210B21cC50302F477BA56686d2019dC9b67Ad",
+    "usdc":  "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "observationSigner":  "0x524bA2E62EB637c448e318563B1465cC9D3b2090",
+    "maxObservationAge":  90000,
+    "recordedAt":  "2026-12-05T12:54:35Z"
+}

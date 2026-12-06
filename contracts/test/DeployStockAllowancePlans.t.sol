@@ -149,8 +149,13 @@ contract DeployStockAllowancePlansTest is Test {
 
     function test_run_writesNoDeploymentRecord() public {
         // The record is written by scripts/deploy-base-sepolia.ps1 from the mined receipt, never by the script.
+        // Once a real deployment is recorded the file exists, so check the script leaves it exactly as it was.
+        string memory record = string.concat(vm.projectRoot(), "/deployments/base-sepolia.json");
+        bool existed = vm.exists(record);
+        string memory before = existed ? vm.readFile(record) : "";
         _setRunEnv();
         script.run();
-        assertFalse(vm.exists(string.concat(vm.projectRoot(), "/deployments/base-sepolia.json")));
+        assertEq(vm.exists(record), existed, "the script created or removed the deployment record");
+        if (existed) assertEq(vm.readFile(record), before, "the script rewrote the deployment record");
     }
 }
