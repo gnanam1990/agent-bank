@@ -54,13 +54,13 @@ export class Indexer {
 
     const cursor = store.getCursor(source.chainId) ?? this.deps.startBlock;
     const maxRange = this.deps.maxRange ?? DEFAULT_MAX_RANGE;
-    // Re-read less than a full range behind the cursor, or a small range would never move past it.
-    const overlap = Math.min(this.deps.overlap ?? DEFAULT_OVERLAP, maxRange - 1);
-    const fromBlock = Math.max(this.deps.startBlock, cursor - overlap);
-    const toBlock = Math.min(head, fromBlock + maxRange - 1);
+    const fromBlock = Math.max(this.deps.startBlock, cursor - (this.deps.overlap ?? DEFAULT_OVERLAP));
+    // Re-read the whole overlap even when one range is smaller than it (a reorg can put a log in a block scanned
+    // while empty, which checkReorgs never re-checks), and reach at least the cursor so every tick moves forward.
+    const toBlock = Math.min(head, Math.max(fromBlock + maxRange - 1, cursor));
     let inserted = 0;
     if (fromBlock <= toBlock) {
-      const logs = await source.getLogs(BigInt(fromBlock), BigInt(toBlock));
+      const logs = await this.readLogs(fromBlock, toBlock, maxRange);
       store.transaction(() => {
         for (const log of logs) if (this.insert(log)) inserted++;
         store.setCursor(source.chainId, Math.max(cursor, toBlock + 1), this.deps.nowSec());
@@ -68,6 +68,16 @@ export class Indexer {
     }
     const confirmed = this.confirmUpTo(head - this.deps.confirmations + 1);
     return { head, fromBlock, toBlock, inserted, confirmed, superseded };
+  }
+
+  /** Read [fromBlock, toBlock] in getLogs calls of at most maxRange blocks each. */
+  private async readLogs(fromBlock: number, toBlock: number, maxRange: number): Promise<PlansLog[]> {
+    const logs: PlansLog[] = [];
+    for (let start = fromBlock; start <= toBlock; start += maxRange) {
+      const end = Math.min(toBlock, start + maxRange - 1);
+      logs.push(...(await this.deps.source.getLogs(BigInt(start), BigInt(end))));
+    }
+    return logs;
   }
 
   /**
