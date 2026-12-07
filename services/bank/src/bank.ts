@@ -42,6 +42,8 @@ export interface Bank {
 }
 
 const RECONCILE_EVERY_MS = 15_000;
+/** Most getLogs ranges one index run reads before yielding to the next poll. */
+const CATCH_UP_TICKS = 100;
 const DELIVER_EVERY_MS = 5_000;
 
 /** Writes a log line to stderr. Callers pass no request bodies, keys or tokens. */
@@ -99,6 +101,7 @@ export function buildBank(config: BankConfig, overrides: BankOverrides = {}): Ba
     startBlock: Number(config.indexerStartBlock),
     confirmations: config.confirmations,
     reorgWindow: config.reorgWindowBlocks,
+    maxRange: config.indexerMaxRange,
     nowSec,
     token,
   });
@@ -116,7 +119,7 @@ export function buildBank(config: BankConfig, overrides: BankOverrides = {}): Ba
   });
 
   const jobs = {
-    index: () => indexer.tick(),
+    index: () => indexer.catchUp(CATCH_UP_TICKS, () => stopped),
     reconcile: () => requests.reconcile(),
     // Dev mode (ALLOW_INSECURE_WEBHOOKS=1) may post to local http receivers; otherwise deliverDue's guarded transport.
     deliver: () => {

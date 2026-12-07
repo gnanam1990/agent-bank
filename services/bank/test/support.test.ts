@@ -17,6 +17,12 @@ describe("loadConfig", () => {
     expect(c).toMatchObject({ plansAddress: PLANS, indexerStartBlock: 123n, port: 8787, confirmations: 2, allowFixtures: true, marketAlwaysOpen: false });
   });
 
+  it("asks the node for at most 200 blocks of logs by default, the public Base Sepolia RPC's limit", () => {
+    expect(loadConfig({ PLANS_ADDRESS: WALLET }).indexerMaxRange).toBe(200);
+    expect(loadConfig({ PLANS_ADDRESS: WALLET, INDEXER_MAX_RANGE: "2000" }).indexerMaxRange).toBe(2000);
+    expect(() => loadConfig({ PLANS_ADDRESS: WALLET, INDEXER_MAX_RANGE: "0" })).toThrow(/INDEXER_MAX_RANGE/);
+  });
+
   it("prefers explicit settings, parses flags and trims the explorer URL", () => {
     const c = loadConfig({ PLANS_ADDRESS: WALLET, INDEXER_START_BLOCK: "9", MARKET_SESSION_ALWAYS_OPEN: "1", ALLOW_FIXTURES: "false", EXPLORER_URL: "https://x.test/", BUILDER_CODE: "" });
     expect(c).toMatchObject({ plansAddress: WALLET, indexerStartBlock: 9n, marketAlwaysOpen: true, allowFixtures: false, explorerUrl: "https://x.test", builderCode: undefined });
@@ -119,6 +125,26 @@ describe("background loops", () => {
     await bank.stop();
     expect(errors).toContain("index failed");
     expect(db.store.getCursor(chain.chainId)).toBeGreaterThan(0);
+    db.cleanup();
+  });
+
+  it("keeps every log read within the configured block range", async () => {
+    const db = tempStore();
+    const chain = new FakeChain();
+    const bank = buildBank({ ...testConfig(db.path), indexerMaxRange: 3 }, { chain, market: new FakeMarket(() => chain.now), store: db.store, nowSec: () => chain.now, log: () => undefined });
+    const spans: bigint[] = [];
+    const getLogs = chain.getLogs.bind(chain);
+    chain.getLogs = async (from, to) => {
+      spans.push(to - from + 1n);
+      return getLogs(from, to);
+    };
+    chain.mine(10);
+    await bank.runOnce();
+    await bank.stop();
+    expect(spans.length).toBeGreaterThan(0);
+    expect(spans.every((s) => s <= 3n)).toBe(true);
+    // One run reads range after range until it reaches the head, rather than one range per poll.
+    expect(db.store.getCursor(chain.chainId)).toBe(Number(await chain.getBlockNumber()) + 1);
     db.cleanup();
   });
 });

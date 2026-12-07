@@ -22,6 +22,7 @@ export interface IndexerDeps {
 }
 
 export interface TickResult {
+  readonly head: number;
   readonly fromBlock: number;
   readonly toBlock: number;
   readonly inserted: number;
@@ -52,8 +53,11 @@ export class Indexer {
     const superseded = await this.checkReorgs(head);
 
     const cursor = store.getCursor(source.chainId) ?? this.deps.startBlock;
-    const fromBlock = Math.max(this.deps.startBlock, cursor - (this.deps.overlap ?? DEFAULT_OVERLAP));
-    const toBlock = Math.min(head, fromBlock + (this.deps.maxRange ?? DEFAULT_MAX_RANGE) - 1);
+    const maxRange = this.deps.maxRange ?? DEFAULT_MAX_RANGE;
+    // Re-read less than a full range behind the cursor, or a small range would never move past it.
+    const overlap = Math.min(this.deps.overlap ?? DEFAULT_OVERLAP, maxRange - 1);
+    const fromBlock = Math.max(this.deps.startBlock, cursor - overlap);
+    const toBlock = Math.min(head, fromBlock + maxRange - 1);
     let inserted = 0;
     if (fromBlock <= toBlock) {
       const logs = await source.getLogs(BigInt(fromBlock), BigInt(toBlock));
@@ -63,7 +67,21 @@ export class Indexer {
       });
     }
     const confirmed = this.confirmUpTo(head - this.deps.confirmations + 1);
-    return { fromBlock, toBlock, inserted, confirmed, superseded };
+    return { head, fromBlock, toBlock, inserted, confirmed, superseded };
+  }
+
+  /**
+   * Tick range after range until the head is read, at most maxTicks times, so a bank far behind (a fresh database,
+   * or a node that caps each getLogs span) catches up in one run instead of one range per poll. Returns the ticks run.
+   */
+  async catchUp(maxTicks: number, shouldStop: () => boolean = () => false): Promise<number> {
+    let ticks = 0;
+    while (ticks < maxTicks && !shouldStop()) {
+      const r = await this.tick();
+      ticks++;
+      if (r.toBlock >= r.head) break;
+    }
+    return ticks;
   }
 
   /** Supersede stored logs whose block the node no longer has under the same hash; rewind the cursor. */

@@ -144,6 +144,23 @@ describe("Indexer", () => {
     expect(events().filter((e) => e.type === "payment.settled")).toHaveLength(1);
   });
 
+  it("catches up to the head across consecutive ranges, within a tick budget and until told to stop", async () => {
+    const small = () => new Indexer({ store: db.store, source: chain, startBlock: 0, confirmations: 1, reorgWindow: 8, nowSec: () => chain.now, token: usdc, maxRange: 2, overlap: 0 });
+    chain.mine(10);
+    const head = Number(await chain.getBlockNumber());
+
+    expect(await small().catchUp(2)).toBe(2);
+    expect(db.store.getCursor(chain.chainId)).toBe(4);
+
+    let ticks = 0;
+    expect(await small().catchUp(100, () => ++ticks > 1)).toBe(1);
+    expect(db.store.getCursor(chain.chainId)).toBe(6);
+
+    await small().catchUp(100);
+    expect(db.store.getCursor(chain.chainId)).toBe(head + 1);
+    expect(await small().catchUp(100)).toBe(1); // already at the head: one tick, then done
+  });
+
   it("caps each getLogs range and waits when the start block is ahead of the node", async () => {
     const small = new Indexer({ store: db.store, source: chain, startBlock: 0, confirmations: 1, reorgWindow: 8, nowSec: () => chain.now, token: usdc, maxRange: 1, overlap: 0 });
     chain.mine(3);
