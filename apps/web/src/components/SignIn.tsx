@@ -6,6 +6,7 @@ import { FAUCET_URL, txUrl } from "../lib/config";
 import { shortAddress } from "../lib/format";
 import type { Session } from "../lib/session";
 import type { InjectedWallet } from "../lib/wallet";
+import { ScoutsShowcase } from "./ScoutsShowcase";
 import { Address, ExplorerLink } from "./ui";
 
 type Props = {
@@ -100,6 +101,7 @@ export function SignIn({ api, getWallet, explorerUrl, onSignedIn }: Props) {
           A weekly stock allowance your agent <span className="accent-word">cannot</span> overspend.
         </h1>
         <p className="lead">Set a cap in test USDC, hand the plan to an agent, swap agents or revoke at any time. Every decision is on Base Sepolia.</p>
+        <ScoutsShowcase />
       </section>
       <form className="panel signin-steps" aria-label="Sign in" onSubmit={(e) => void handleSignIn(e)} noValidate>
         <ol className="steps">

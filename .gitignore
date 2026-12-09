@@ -6,6 +6,10 @@ contracts/broadcast/*/31337/
 contracts/broadcast/**/dry-run/
 contracts/lcov.info
 
+# Blender: raw frame sequences and backups (the encoded videos live in assets/agents/final)
+assets/agents/renders/
+*.blend1
+
 # Node
 node_modules/
 dist/
