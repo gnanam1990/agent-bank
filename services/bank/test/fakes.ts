@@ -370,6 +370,7 @@ export function testConfig(dbPath: string): BankConfig {
     confirmations: 2,
     indexerStartBlock: 0n,
     indexerPollMs: 1000,
+    indexerMaxRange: 2000,
     reorgWindowBlocks: 64,
     receiptTimeoutMs: 1000,
     observationTtlSec: 300,

@@ -38,6 +38,8 @@ const envSchema = z.object({
   CONFIRMATIONS: z.coerce.number().int().min(0).max(64).default(2),
   INDEXER_START_BLOCK: z.preprocess(empty, z.coerce.bigint().optional()),
   INDEXER_POLL_MS: z.coerce.number().int().min(250).default(4000),
+  // The public https://sepolia.base.org endpoint refuses eth_getLogs spans over 200 blocks.
+  INDEXER_MAX_RANGE: z.coerce.number().int().min(1).max(100_000).default(200),
   REORG_WINDOW_BLOCKS: z.coerce.number().int().min(1).max(10_000).default(64),
   RECEIPT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
   OBSERVATION_TTL_SEC: z.coerce.number().int().min(30).max(3600).default(300),
@@ -62,6 +64,8 @@ export interface BankConfig {
   readonly confirmations: number;
   readonly indexerStartBlock: bigint;
   readonly indexerPollMs: number;
+  /** Largest block span asked of the node in one eth_getLogs call. */
+  readonly indexerMaxRange: number;
   readonly reorgWindowBlocks: number;
   readonly receiptTimeoutMs: number;
   readonly observationTtlSec: number;
@@ -127,6 +131,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, de
     confirmations: e.CONFIRMATIONS,
     indexerStartBlock: e.INDEXER_START_BLOCK ?? startFromRecord,
     indexerPollMs: e.INDEXER_POLL_MS,
+    indexerMaxRange: e.INDEXER_MAX_RANGE,
     reorgWindowBlocks: e.REORG_WINDOW_BLOCKS,
     receiptTimeoutMs: e.RECEIPT_TIMEOUT_MS,
     observationTtlSec: e.OBSERVATION_TTL_SEC,

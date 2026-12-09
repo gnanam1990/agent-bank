@@ -144,6 +144,43 @@ describe("Indexer", () => {
     expect(events().filter((e) => e.type === "payment.settled")).toHaveLength(1);
   });
 
+  it("catches up to the head across consecutive ranges, within a tick budget and until told to stop", async () => {
+    const small = () => new Indexer({ store: db.store, source: chain, startBlock: 0, confirmations: 1, reorgWindow: 8, nowSec: () => chain.now, token: usdc, maxRange: 2, overlap: 0 });
+    chain.mine(10);
+    const head = Number(await chain.getBlockNumber());
+
+    expect(await small().catchUp(2)).toBe(2);
+    expect(db.store.getCursor(chain.chainId)).toBe(4);
+
+    let ticks = 0;
+    expect(await small().catchUp(100, () => ++ticks > 1)).toBe(1);
+    expect(db.store.getCursor(chain.chainId)).toBe(6);
+
+    await small().catchUp(100);
+    expect(db.store.getCursor(chain.chainId)).toBe(head + 1);
+    expect(await small().catchUp(100)).toBe(1); // already at the head: one tick, then done
+  });
+
+  it("re-reads the whole overlap behind the cursor even when one range is smaller than it", async () => {
+    const tiny = new Indexer({ store: db.store, source: chain, startBlock: 0, confirmations: 1, reorgWindow: 64, nowSec: () => chain.now, token: usdc, maxRange: 1 });
+    await spend(4n, "tiny-range-1");
+    const head = Number(await chain.getBlockNumber());
+    // As if the head had been scanned while still empty and a one-block reorg then put this payment in it:
+    // checkReorgs only re-checks blocks with stored events, so only the overlap re-read can find it.
+    db.store.setCursor(chain.chainId, head + 1, chain.now);
+    const spans: bigint[] = [];
+    const getLogs = chain.getLogs.bind(chain);
+    chain.getLogs = async (from, to) => {
+      spans.push(to - from + 1n);
+      return getLogs(from, to);
+    };
+
+    await tiny.catchUp(10);
+    expect(spentEvents()).toHaveLength(1);
+    expect(spans.every((s) => s <= 1n)).toBe(true);
+    expect(db.store.getCursor(chain.chainId)).toBe(head + 1);
+  });
+
   it("caps each getLogs range and waits when the start block is ahead of the node", async () => {
     const small = new Indexer({ store: db.store, source: chain, startBlock: 0, confirmations: 1, reorgWindow: 8, nowSec: () => chain.now, token: usdc, maxRange: 1, overlap: 0 });
     chain.mine(3);
