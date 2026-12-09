@@ -116,6 +116,7 @@ export function buildBank(config: BankConfig, overrides: BankOverrides = {}): Ba
     nowSec,
     allowInsecureWebhooks: overrides.allowInsecureWebhooks ?? false,
     log,
+    ...(config.dashboardDir !== undefined ? { dashboardDir: config.dashboardDir } : {}),
   });
 
   const jobs = {

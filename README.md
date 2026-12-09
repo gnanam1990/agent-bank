@@ -189,6 +189,28 @@ signer or a signer equal to the deployer. After a broadcast, the wrapper records
 chain has the expected manager and USDC. Foundry's broadcast log sits alongside it. A dry run with no keys in
 `.env` simulates with throwaway keys. The whole broadcast path was rehearsed on a local Anvil fork of Base Sepolia.
 
+## Public demo on Render
+
+[`render.yaml`](render.yaml) is a Render Blueprint for one web service. It builds the dashboard, then runs the
+bank, which also serves the built dashboard (`DASHBOARD_DIR=apps/web/dist`) on its own origin. Page routes such
+as `/agents/:handle` get the dashboard page, and `/health` and `/v1/*` stay the API. The dashboard is built with
+`VITE_BANK_URL` set to Render's `RENDER_EXTERNAL_URL`. The bank's `BANK_PUBLIC_URL` (used in the sign-in message)
+and `DASHBOARD_ORIGIN` default to the same URL.
+
+1. In Render, choose **New → Blueprint** and connect this GitHub repository.
+2. When asked, enter `RELAYER_PRIVATE_KEY`, `OBSERVATION_SIGNER_PRIVATE_KEY` (it must match the contract's
+   observation signer) and `DEMO_PAYEE_ADDRESS`. They live only in Render, never in the repository.
+3. Confirm the instance type. The bank's SQLite database sits on a 1 GB persistent disk at `/var/data`, and Render
+   attaches disks only to paid instance types. The disk also limits the service to one instance, with a short
+   pause on each deploy.
+
+`RENDER_EXTERNAL_URL` stays the `onrender.com` URL even with a custom domain. To serve on a custom domain, set
+`BANK_PUBLIC_URL` and `DASHBOARD_ORIGIN` to it and use it for `VITE_BANK_URL` in the build command.
+
+The first start indexes the plan contract from its deploy block, 200 blocks per log read on the public RPC, so
+plans and receipts appear only after that catch-up. Accounts, agents and API keys from a local bank database are
+not carried over: sign in on the public URL and register the agents there.
+
 ## How a debit is authorized
 
 1. The owner's smart wallet approves a weekly `SpendPermission` whose spender is the plan contract, then

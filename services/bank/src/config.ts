@@ -33,8 +33,12 @@ const envSchema = z.object({
   DEMO_PAYEE_ADDRESS: z.preprocess(empty, address.optional()),
   BANK_DB_PATH: z.string().default("data/bank.sqlite"),
   BANK_PORT: z.coerce.number().int().min(1).max(65535).default(8787),
-  BANK_PUBLIC_URL: z.string().url().default("http://localhost:8787"),
-  DASHBOARD_ORIGIN: z.string().default("http://localhost:5173"),
+  BANK_PUBLIC_URL: z.preprocess(empty, z.string().url().optional()),
+  DASHBOARD_ORIGIN: z.preprocess(empty, z.string().optional()),
+  // Set by Render on web services (https://<name>.onrender.com); the default for both URLs above when they are unset.
+  RENDER_EXTERNAL_URL: z.preprocess(empty, z.string().url().optional()),
+  // Built dashboard (apps/web/dist) for the bank to serve on its own origin; unset serves the API only.
+  DASHBOARD_DIR: z.preprocess(empty, z.string().optional()),
   CONFIRMATIONS: z.coerce.number().int().min(0).max(64).default(2),
   INDEXER_START_BLOCK: z.preprocess(empty, z.coerce.bigint().optional()),
   INDEXER_POLL_MS: z.coerce.number().int().min(250).default(4000),
@@ -74,7 +78,12 @@ export interface BankConfig {
   readonly allowFixtures: boolean;
   readonly builderCode: string | undefined;
   readonly explorerUrl: string;
+  /** Folder of the built dashboard to serve on the bank's origin; undefined serves the API only. */
+  readonly dashboardDir: string | undefined;
 }
+
+const LOCAL_BANK_URL = "http://localhost:8787";
+const LOCAL_DASHBOARD_ORIGIN = "http://localhost:5173";
 
 interface DeploymentRecord {
   readonly plans?: string;
@@ -126,8 +135,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, de
     demoPayee: e.DEMO_PAYEE_ADDRESS,
     dbPath: e.BANK_DB_PATH,
     port: e.BANK_PORT,
-    publicUrl: e.BANK_PUBLIC_URL,
-    dashboardOrigin: e.DASHBOARD_ORIGIN,
+    publicUrl: e.BANK_PUBLIC_URL ?? e.RENDER_EXTERNAL_URL ?? LOCAL_BANK_URL,
+    dashboardOrigin: e.DASHBOARD_ORIGIN ?? e.RENDER_EXTERNAL_URL ?? LOCAL_DASHBOARD_ORIGIN,
     confirmations: e.CONFIRMATIONS,
     indexerStartBlock: e.INDEXER_START_BLOCK ?? startFromRecord,
     indexerPollMs: e.INDEXER_POLL_MS,
@@ -139,5 +148,6 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>, de
     allowFixtures: e.ALLOW_FIXTURES,
     builderCode: e.BUILDER_CODE,
     explorerUrl: e.EXPLORER_URL.replace(/\/+$/, ""),
+    dashboardDir: e.DASHBOARD_DIR,
   };
 }

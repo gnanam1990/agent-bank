@@ -1,0 +1,52 @@
+# Render Blueprint for the public Base Sepolia demo: one web service runs the bank (API, relay, chain indexer,
+# webhook outbox) and serves the built owner dashboard on the same origin.
+#
+# The bank keeps its SQLite database on a persistent disk, and Render attaches disks only to paid instance types,
+# so no `plan` is set here: Render uses its smallest paid instance type and shows the price before you confirm.
+# The disk also means one instance and a short pause on each deploy (no zero-downtime deploys).
+#
+# Secrets are `sync: false`: Render asks for them when you create the Blueprint, and they never live in this repo.
+services:
+  - type: web
+    name: agent-bank
+    runtime: node
+    # RENDER_EXTERNAL_URL (https://<service>.onrender.com) is set at build time too, so the dashboard is built to call
+    # the bank on its own origin. The build stops if it is empty rather than ship a dashboard that calls localhost.
+    # vite (build) and tsx (start) are devDependencies, so they are installed whatever NODE_ENV says.
+    buildCommand: test -n "$RENDER_EXTERNAL_URL" && npm ci --include=dev && VITE_BANK_URL="$RENDER_EXTERNAL_URL" npm run build -w @agent-bank/web
+    startCommand: npm start -w @agent-bank/bank
+    healthCheckPath: /health
+    disk:
+      name: bank-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      # Same major version as CI; an open range would track the latest Node release.
+      - key: NODE_VERSION
+        value: "22"
+      - key: BANK_PORT
+        value: "10000"
+      - key: BANK_DB_PATH
+        value: /var/data/bank.sqlite
+      # Relative to the repository root. BANK_PUBLIC_URL and DASHBOARD_ORIGIN default to RENDER_EXTERNAL_URL.
+      - key: DASHBOARD_DIR
+        value: apps/web/dist
+      - key: CONFIRMATIONS
+        value: "2"
+      # The public https://sepolia.base.org endpoint refuses eth_getLogs spans over 200 blocks.
+      - key: INDEXER_MAX_RANGE
+        value: "200"
+      # Lets an agent ask for recorded stale market data: the demo's refusal step.
+      - key: ALLOW_FIXTURES
+        value: "1"
+      - key: MARKET_SESSION_ALWAYS_OPEN
+        value: "0"
+      # Pays gas for agent-signed spends; holds no spending authority. Sepolia ETH only.
+      - key: RELAYER_PRIVATE_KEY
+        sync: false
+      # Signs market observations the plan contract accepts. Must match the contract's observationSigner.
+      - key: OBSERVATION_SIGNER_PRIVATE_KEY
+        sync: false
+      # Where settled test USDC goes when a plan names no payee (the paper-trading desk address).
+      - key: DEMO_PAYEE_ADDRESS
+        sync: false

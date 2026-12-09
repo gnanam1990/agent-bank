@@ -378,5 +378,6 @@ export function testConfig(dbPath: string): BankConfig {
     allowFixtures: true,
     builderCode: undefined,
     explorerUrl: "https://sepolia.basescan.org",
+    dashboardDir: undefined,
   };
 }

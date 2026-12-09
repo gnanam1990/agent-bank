@@ -9,6 +9,7 @@ import { getAddress, type Address } from "viem";
 import { z } from "zod";
 import type { Auth, Principal } from "./auth.js";
 import type { PlansChain } from "./chain/ports.js";
+import { dashboardHandler } from "./dashboard.js";
 import type { Store } from "./db/store.js";
 import { HttpError } from "./errors.js";
 import { assertPublicHost, assertPublicName, type LookupAll } from "./netguard.js";
@@ -31,6 +32,8 @@ export interface ApiDeps {
   readonly lookupHost?: LookupAll;
   readonly rateLimitPerMinute?: number;
   readonly log?: (message: string, err?: unknown) => void;
+  /** Built dashboard to serve on the bank's own origin; omitted serves the API only. */
+  readonly dashboardDir?: string;
 }
 
 type Env = { Variables: { principal: Principal | undefined } };
@@ -162,6 +165,8 @@ export function createApi(deps: ApiDeps): Hono<Env> {
   const allow = rateLimiter(deps.rateLimitPerMinute ?? DEFAULT_RATE_LIMIT, deps.nowSec);
 
   app.use("*", secureHeaders());
+  // Page and asset loads are served before CORS and the rate limiter: they are same-origin and carry no principal.
+  if (deps.dashboardDir !== undefined) app.use("*", dashboardHandler(deps.dashboardDir));
   app.use(
     "*",
     cors({
