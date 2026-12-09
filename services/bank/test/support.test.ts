@@ -28,6 +28,21 @@ describe("loadConfig", () => {
     expect(c).toMatchObject({ plansAddress: WALLET, indexerStartBlock: 9n, marketAlwaysOpen: true, allowFixtures: false, explorerUrl: "https://x.test", builderCode: undefined });
   });
 
+  it("takes its public URL and dashboard origin from the host's external URL unless they are set", () => {
+    const host = "https://agent-bank.onrender.com";
+    expect(loadConfig({ PLANS_ADDRESS: WALLET, RENDER_EXTERNAL_URL: host })).toMatchObject({ publicUrl: host, dashboardOrigin: host });
+    const explicit = loadConfig({ PLANS_ADDRESS: WALLET, RENDER_EXTERNAL_URL: host, BANK_PUBLIC_URL: "https://bank.test", DASHBOARD_ORIGIN: "https://app.test" });
+    expect(explicit).toMatchObject({ publicUrl: "https://bank.test", dashboardOrigin: "https://app.test" });
+    expect(loadConfig({ PLANS_ADDRESS: WALLET })).toMatchObject({ publicUrl: "http://localhost:8787", dashboardOrigin: "http://localhost:5173" });
+    expect(() => loadConfig({ PLANS_ADDRESS: WALLET, RENDER_EXTERNAL_URL: "not a url" })).toThrow(/RENDER_EXTERNAL_URL/);
+  });
+
+  it("serves the built dashboard only when DASHBOARD_DIR names a folder", () => {
+    expect(loadConfig({ PLANS_ADDRESS: WALLET }).dashboardDir).toBeUndefined();
+    expect(loadConfig({ PLANS_ADDRESS: WALLET, DASHBOARD_DIR: "" }).dashboardDir).toBeUndefined();
+    expect(loadConfig({ PLANS_ADDRESS: WALLET, DASHBOARD_DIR: "apps/web/dist" }).dashboardDir).toBe("apps/web/dist");
+  });
+
   it("fails clearly on missing or invalid settings", () => {
     expect(() => loadConfig({})).toThrow(ConfigError);
     expect(() => loadConfig({ PLANS_ADDRESS: "nope" })).toThrow(/PLANS_ADDRESS/);
