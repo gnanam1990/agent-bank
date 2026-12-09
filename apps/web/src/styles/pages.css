@@ -143,6 +143,57 @@
   color: var(--muted);
 }
 
+/* The live 3D Stock Mall: a canvas in the hero frame, the current beat captioned beneath it. */
+.stock-mall {
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.stock-mall-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--hero-bg);
+  box-shadow: var(--shadow), 0 0 0 1px var(--line);
+}
+
+.stock-mall-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stock-mall-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--hero-fg);
+}
+
+.stock-mall-caption {
+  display: block;
+  min-height: 2.6em;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.public-scout-still {
+  justify-self: center;
+  width: min(320px, 70%);
+  height: auto;
+}
+
+@media (max-width: 639px) {
+  .stock-mall-stage {
+    aspect-ratio: 4 / 3;
+  }
+}
+
 .steps {
   list-style: none;
   margin: 0;

@@ -6,8 +6,12 @@ import { FAUCET_URL, txUrl } from "../lib/config";
 import { shortAddress } from "../lib/format";
 import type { Session } from "../lib/session";
 import type { InjectedWallet } from "../lib/wallet";
-import { ScoutsShowcase } from "./ScoutsShowcase";
+import { DEMO_BEATS, type Actor, type Stage } from "../lib/mallScript";
+import { StockMall } from "./StockMall";
 import { Address, ExplorerLink } from "./ui";
+
+const DEMO_STAGE: Stage = { holder: "a", revoked: false };
+const DEMO_CAST: readonly Actor[] = ["a", "b"];
 
 type Props = {
   readonly api: Pick<BankApi, "prepareWallet" | "authChallenge" | "authVerify">;
@@ -101,7 +105,14 @@ export function SignIn({ api, getWallet, explorerUrl, onSignedIn }: Props) {
           A weekly stock allowance your agent <span className="accent-word">cannot</span> overspend.
         </h1>
         <p className="lead">Set a cap in test USDC, hand the plan to an agent, swap agents or revoke at any time. Every decision is on Base Sepolia.</p>
-        <ScoutsShowcase />
+        <StockMall
+          label="Stock Mall demo: two agent Scouts share one capped weekly plan"
+          mode="loop"
+          beats={DEMO_BEATS}
+          stage={DEMO_STAGE}
+          cast={DEMO_CAST}
+          idleCaption="Scout A and Scout B share one plan in the Stock Mall."
+        />
       </section>
       <form className="panel signin-steps" aria-label="Sign in" onSubmit={(e) => void handleSignIn(e)} noValidate>
         <ol className="steps">
