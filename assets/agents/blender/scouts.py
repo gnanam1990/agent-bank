@@ -1,7 +1,11 @@
 """Build, animate and render the Agent Bank mascots (Scout A and Scout B) in Blender.
 
-Run headless:
-  blender -b --factory-startup -P scouts.py -- --mode hero|avatar_a|avatar_b --out <dir> [--still 1,80,140] [--scale 50]
+Needs Blender 5.0 or later (the EEVEE engine id and slotted-action API used here). Run headless from the
+repository root; --python-exit-code 1 makes a bad option or a script error fail the shell command:
+  blender -b --factory-startup --python-exit-code 1 -P assets/agents/blender/scouts.py -- \
+      --mode hero|avatar_a|avatar_b [--out assets/agents/renders] [--still 1,80,140] [--scale 50]
+
+--out defaults to assets/agents/renders (gitignored). Without --still the whole animation is rendered.
 
 hero      1920x1080, 240 frames in the Stock Mall: Scout A hands the plan coin to Scout B (the on-chain
           handover) under shop signs for Coinbase tokenized stocks, then both wave.
@@ -35,12 +39,51 @@ def srgb(hex_color, alpha=1.0):
     return (*out, alpha)
 
 
-def parse_args():
-    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opts = {"mode": "hero", "out": os.getcwd(), "still": "", "scale": "100"}
-    for i in range(0, len(argv) - 1, 2):
-        opts[argv[i].lstrip("-")] = argv[i + 1]
-    return opts
+MODES = ("hero", "avatar_a", "avatar_b")
+MIN_BLENDER = (5, 0, 0)
+DEFAULT_OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "renders"))
+
+
+def fail(message):
+    """Stop with a non-zero exit code before anything is built or written."""
+    raise SystemExit(f"scouts.py: {message}")
+
+
+def parse_frames(text, last_frame):
+    """'1,80,140' -> [1, 80, 140]; every entry must be a frame inside the animation."""
+    frames = []
+    for entry in text.split(","):
+        if not entry.strip().isdigit():
+            fail(f"--still takes frame numbers separated by commas, got {text!r}")
+        frame = int(entry)
+        if not 1 <= frame <= last_frame:
+            fail(f"--still frame {frame} is outside 1..{last_frame}")
+        frames.append(frame)
+    return tuple(frames)
+
+
+def parse_args(argv):
+    """Read and validate every option up front, so a typo never overwrites a saved scene."""
+    raw = {}
+    if len(argv) % 2:
+        fail(f"option {argv[-1]} needs a value")
+    for flag, value in zip(argv[::2], argv[1::2]):
+        name = flag[2:] if flag.startswith("--") else ""
+        if name not in ("mode", "out", "still", "scale"):
+            fail(f"unknown option {flag}")
+        if value.startswith("--"):
+            fail(f"option {flag} needs a value")
+        raw[name] = value
+
+    mode = raw.get("mode", "hero")
+    if mode not in MODES:
+        fail(f"--mode must be one of {', '.join(MODES)}, got {mode!r}")
+    scale_text = raw.get("scale", "100")
+    if not scale_text.isdigit() or not 1 <= int(scale_text) <= 100:
+        fail(f"--scale takes a percentage from 1 to 100, got {scale_text!r}")
+    last_frame = HERO_FRAMES if mode == "hero" else AVATAR_FRAMES
+    stills = parse_frames(raw["still"], last_frame) if "still" in raw else ()
+    return {"mode": mode, "out": os.path.abspath(raw.get("out", DEFAULT_OUT)), "stills": stills, "scale": int(scale_text)}
 
 
 # ---------------------------------------------------------------- scene helpers
@@ -512,7 +555,7 @@ def camera(scene, loc, target_loc, lens):
 
 
 def render_settings(scene, width, height, frames, transparent):
-    scene.render.engine = "BLENDER_EEVEE"
+    scene.render.engine = "BLENDER_EEVEE"  # Blender 5.0+ id (4.x called it BLENDER_EEVEE_NEXT); main() checks the version
     scene.render.resolution_x = width
     scene.render.resolution_y = height
     scene.render.fps = FPS
@@ -638,27 +681,30 @@ def build_avatar(scene, kind):
 
 
 def main():
-    opts = parse_args()
-    scene = reset_scene()
+    if bpy.app.version < MIN_BLENDER:
+        fail(f"needs Blender {'.'.join(map(str, MIN_BLENDER))} or later, this is {bpy.app.version_string}")
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    opts = parse_args(argv)
     mode = opts["mode"]
+
+    scene = reset_scene()
     stage(scene, mode != "hero")
     if mode == "hero":
         build_hero(scene)
     else:
         build_avatar(scene, "a" if mode == "avatar_a" else "b")
-    scene.render.resolution_percentage = int(opts["scale"])
+    scene.render.resolution_percentage = opts["scale"]
 
-    out = os.path.abspath(opts["out"])
+    out = opts["out"]
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, f"{mode}.blend"))
-    if opts["still"]:
-        for frame in [int(f) for f in opts["still"].split(",")]:
+    if opts["stills"]:
+        for frame in opts["stills"]:
             scene.frame_set(frame)
             scene.render.filepath = os.path.join(out, f"{mode}_still_{frame:04d}.png")
             bpy.ops.render.render(write_still=True)
     else:
         scene.render.filepath = os.path.join(out, mode, "frame_")
         bpy.ops.render.render(animation=True)
-
 
 main()
