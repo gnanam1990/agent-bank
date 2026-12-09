@@ -10,7 +10,7 @@ Built for Base Stocks Maxxing (Agentic Stock Finance track). Testnet only; simul
 
 | Slice | State |
 | --- | --- |
-| 1 · Wallet and permission | Done on a Base Sepolia fork with the real SpendPermissionManager and a Coinbase Smart Wallet. Deploy script ready and dry-run against live Base Sepolia; live deploy pending a funded deployer. |
+| 1 · Wallet and permission | Done on a Base Sepolia fork with the real SpendPermissionManager and a Coinbase Smart Wallet. Plan contract deployed on live Base Sepolia at [`0xFfE5…07ec`](https://sepolia.basescan.org/address/0xffe55606a9e426371d98f8af88c199ea984907ec) (block 67,767,014); see [Deploy to Base Sepolia](#deploy-to-base-sepolia). |
 | 2 · Plan and replacement | Contract done, tests B01–B08 pass. |
 | 3 · Data and receipt integrity | Market-data reader and observation signer done (`services/market-data`): reads TSLAc live from Base Mainnet, skips with reasons, signs only live passing reads. The bank indexes `Spent` events into receipts with simulated paper fills and survives reorgs. |
 | 4 · Interfaces and recovery | Bank API, indexer, webhooks, SDK, MCP adapter, owner dashboard and the scripted judge walkthrough done. The full story (A 12 → handover → B 10 refused → stale skip → B 8 → A refused) passes end to end on a local Base Sepolia fork with live TSLAc data. |
@@ -149,6 +149,23 @@ inside that process and never goes to the bank.
   availability gate, not an authorization.
 
 ## Deploy to Base Sepolia
+
+**Current deployment** (from `contracts/deployments/base-sepolia.json`, recorded 2026-12-05):
+
+| | |
+| --- | --- |
+| Plan contract | [`0xffe55606a9e426371d98f8af88c199ea984907ec`](https://sepolia.basescan.org/address/0xffe55606a9e426371d98f8af88c199ea984907ec) |
+| Deploy transaction | [`0xb7585e62…f99dd4`](https://sepolia.basescan.org/tx/0xb7585e62a7c38968c842f39a1a8e2255bc269a326fcd2e3ed62eb1b8acf99dd4) in block 67,767,014 |
+| SpendPermissionManager | `0xf85210B21cC50302F477BA56686d2019dC9b67Ad` |
+| USDC (test token) | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` |
+| Observation signer | `0x524bA2E62EB637c448e318563B1465cC9D3b2090` |
+| Max observation age | 90000 seconds |
+
+The bank reads this record at start-up. A dry run never touches it, but a successful `-Broadcast` run replaces
+it, plan address and block included, and the bank then follows the new contract unless `PLANS_ADDRESS` is set.
+A bank database is bound to one contract and refuses to start against another. After a redeploy, either point
+`BANK_DB_PATH` at a new file, or keep the old contract by setting `PLANS_ADDRESS` and `INDEXER_START_BLOCK` to
+its address and deploy block.
 
 ```powershell
 ./scripts/deploy-base-sepolia.ps1                     # dry run against live Base Sepolia, sends nothing
