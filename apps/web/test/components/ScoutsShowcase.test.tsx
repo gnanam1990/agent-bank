@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScoutsShowcase } from "../../src/components/ScoutsShowcase";
 
@@ -32,12 +33,40 @@ describe("ScoutsShowcase", () => {
     ]);
   });
 
+  it("lets the visitor pause and resume the loop", async () => {
+    stubReducedMotion(false);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<ScoutsShowcase />);
+
+    await user.click(screen.getByRole("button", { name: "Pause animation" }));
+    expect(pause).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Play animation" }));
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: "Pause animation" })).toBeTruthy();
+  });
+
+  it("stays paused when the browser refuses to resume playback", async () => {
+    stubReducedMotion(false);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockRejectedValue(new Error("NotAllowedError"));
+    const user = userEvent.setup();
+    render(<ScoutsShowcase />);
+
+    await user.click(screen.getByRole("button", { name: "Pause animation" }));
+    await user.click(screen.getByRole("button", { name: "Play animation" }));
+    expect(await screen.findByRole("button", { name: "Play animation" })).toBeTruthy();
+  });
+
   it("shows the still poster instead of motion when the visitor prefers reduced motion", () => {
     stubReducedMotion(true);
     render(<ScoutsShowcase />);
 
     const figure = screen.getByRole("figure", { name: /Scout A hands the plan to Scout B/ });
     expect(figure.querySelector("video")).toBeNull();
+    expect(screen.queryByRole("button", { name: /animation/ })).toBeNull();
     const still = screen.getByRole("img", { name: /Scout A and Scout B wave in the Stock Mall/ });
     expect(still.getAttribute("src")).toBe("/agents/scouts-handover-poster.jpg");
   });
