@@ -126,7 +126,6 @@ export class MallProps {
         return node ? ownMaterials(mall, node, () => undefined) : [];
       })
       .map((material) => ({ material, base: material.emissiveIntensity }));
-    this.house = standardMaterialsOf(mall).map((material) => ({ material, base: material.emissiveIntensity }));
     this.lights = lights.map((light) => ({ light, base: light.intensity }));
 
     this.tape = mall.getObjectByName("board_tape");
@@ -134,6 +133,8 @@ export class MallProps {
       const planes = [new Plane(new Vector3(1, 0, 0), BOARD_HALF_WIDTH), new Plane(new Vector3(-1, 0, 0), BOARD_HALF_WIDTH)];
       ownMaterials(mall, this.tape, (copy) => (copy.clippingPlanes = planes));
     }
+    // Collected last, so the tape's clipped copy (the material actually drawn) dims with the house on revoke.
+    this.house = standardMaterialsOf(mall).map((material) => ({ material, base: material.emissiveIntensity }));
   }
 
   /** Ticker tape scroll; called each frame with mall time. */

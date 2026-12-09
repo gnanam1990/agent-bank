@@ -166,6 +166,27 @@ describe("StockMall", () => {
     expect(mall.engine.dispose).toHaveBeenCalledTimes(1);
   });
 
+  it("disposes an engine that arrives after the GPU dropped the context mid-load", async () => {
+    const mall = fakeEngine();
+    let arrive: (engine: MallEngine) => void = () => undefined;
+    const slow = vi.fn<CreateMallEngine>(() => new Promise<MallEngine>((resolve) => (arrive = resolve)));
+    const { container } = render(<StockMall label="Demo" mode="live" beats={[]} stage={STAGE} cast={CAST} createEngine={slow} fallback={<p>still mall</p>} />);
+    await waitFor(() => expect(slow).toHaveBeenCalled());
+
+    act(() => {
+      container.querySelector("canvas")?.dispatchEvent(new Event("webglcontextlost"));
+    });
+    expect(await screen.findByText("still mall")).toBeTruthy();
+    await act(async () => {
+      arrive(mall.engine);
+      await Promise.resolve();
+    });
+
+    expect(mall.engine.dispose).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("still mall")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Pause the mall" })).toBeNull();
+  });
+
   it("shuts the mall down when it leaves the page", async () => {
     const mall = fakeEngine();
     const { unmount } = render(<StockMall label="Demo" mode="live" beats={[]} stage={STAGE} cast={CAST} createEngine={mall.create} idleCaption="Waiting" />);

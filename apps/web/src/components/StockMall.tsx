@@ -66,6 +66,8 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
     let isCancelled = false;
     // A lost GPU context leaves a frozen or blank canvas: show the still fallback instead.
     const handleLost = (): void => {
+      // The context can drop while the assets are still loading: an engine that arrives afterwards is disposed.
+      isCancelled = true;
       engineRef.current?.dispose();
       engineRef.current = null;
       setEngine(null);
