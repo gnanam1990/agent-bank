@@ -161,8 +161,11 @@ inside that process and never goes to the bank.
 | Observation signer | `0x524bA2E62EB637c448e318563B1465cC9D3b2090` |
 | Max observation age | 90000 seconds |
 
-The bank reads this record at start-up. Redeploying overwrites nothing: the deploy script leaves an existing
-record unchanged.
+The bank reads this record at start-up. A dry run never touches it, but a successful `-Broadcast` run replaces
+it, plan address and block included, and the bank then follows the new contract unless `PLANS_ADDRESS` is set.
+A bank database is bound to one contract and refuses to start against another. After a redeploy, either point
+`BANK_DB_PATH` at a new file, or keep the old contract by setting `PLANS_ADDRESS` and `INDEXER_START_BLOCK` to
+its address and deploy block.
 
 ```powershell
 ./scripts/deploy-base-sepolia.ps1                     # dry run against live Base Sepolia, sends nothing
