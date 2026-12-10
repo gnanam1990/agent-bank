@@ -1,5 +1,5 @@
 import type { PlanView } from "@agent-bank/sdk";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useResource } from "../hooks/useResource";
 import { useStatement } from "../hooks/useStatement";
 import type { BankApi } from "../lib/api";
@@ -12,6 +12,7 @@ import { ActivityTimeline } from "./ActivityTimeline";
 import { AgentsPanel } from "./AgentsPanel";
 import { CreatePlanForm } from "./CreatePlanForm";
 import { LiveMall } from "./LiveMall";
+import { MallView } from "./MallView";
 import { MandateHistory } from "./MandateHistory";
 import type { OwnerOps } from "./ownerOps";
 import { PlanCard } from "./PlanCard";
@@ -47,13 +48,62 @@ function Plans({ plans, agents, ops, now }: { readonly plans: readonly PlanView[
   );
 }
 
+/** "mall": the full-screen Stock Mall with everything else floating over it; "list": every panel on one page. */
+type View = "mall" | "list";
+
 export function Dashboard({ api, session, explorerUrl, getWallet }: Props) {
   const { statement, error, updatedAt, isFast, refresh, expectChange } = useStatement(api);
   const agents = useResource(useCallback(() => api.listAgents(), [api]));
   const ops = useMemo<OwnerOps>(() => ({ api, session, explorerUrl, getWallet, refresh, expectChange }), [api, session, explorerUrl, getWallet, refresh, expectChange]);
+  const [view, setView] = useState<View>("mall");
   const now = nowSec();
   const agentList = agents.data ?? NO_AGENTS;
   const cadence = `${(isFast ? POLL_FAST_MS : POLL_IDLE_MS) / 1000} s`;
+  const freshness = updatedAt ? `Updated ${formatRelative(updatedAt, now)} · refreshing every ${cadence}` : "Loading statement…";
+
+  const plans = (
+    <section aria-labelledby="plans-title">
+      <h2 id="plans-title" className="visually-hidden">
+        Plans
+      </h2>
+      {statement ? <Plans plans={statement.plans} agents={agentList} ops={ops} now={now} /> : <p className="empty panel">Loading plans…</p>}
+    </section>
+  );
+  const history = (
+    <>
+      <ActivityTimeline requests={statement?.requests ?? []} now={now} />
+      <ReceiptsList receipts={statement?.receipts ?? []} />
+    </>
+  );
+  const side = (
+    <>
+      <CreatePlanForm ops={ops} agents={agentList} />
+      <AgentsPanel ops={ops} agents={agentList} onRegistered={agents.reload} />
+      <MandateHistory events={statement?.mandateEvents ?? []} />
+      <WebhooksPanel ops={ops} now={now} />
+    </>
+  );
+
+  if (view === "mall") {
+    return (
+      <main id="main" className="dashboard is-mall">
+        <MallView
+          statement={statement}
+          error={error}
+          freshness={freshness}
+          onRefresh={refresh}
+          onListView={() => setView("list")}
+          tools={
+            <>
+              {plans}
+              {side}
+              {history}
+            </>
+          }
+        />
+      </main>
+    );
+  }
 
   return (
     <main id="main" className="dashboard">
@@ -63,9 +113,12 @@ export function Dashboard({ api, session, explorerUrl, getWallet }: Props) {
           <h1>Stock Allowance</h1>
         </div>
         <p className="freshness" aria-live="off">
-          {updatedAt ? `Updated ${formatRelative(updatedAt, now)} · refreshing every ${cadence}` : "Loading statement…"}{" "}
+          {freshness}{" "}
           <button type="button" className="btn-ghost btn-small" onClick={refresh}>
             Refresh
+          </button>{" "}
+          <button type="button" className="btn-small" onClick={() => setView("mall")}>
+            Mall view
           </button>
         </p>
       </div>
@@ -76,22 +129,11 @@ export function Dashboard({ api, session, explorerUrl, getWallet }: Props) {
       ) : null}
       <div className="dash-grid">
         <div className="dash-main">
-          <section aria-labelledby="plans-title">
-            <h2 id="plans-title" className="visually-hidden">
-              Plans
-            </h2>
-            {statement ? <Plans plans={statement.plans} agents={agentList} ops={ops} now={now} /> : <p className="empty panel">Loading plans…</p>}
-          </section>
+          {plans}
           <LiveMall statement={statement} />
-          <ActivityTimeline requests={statement?.requests ?? []} now={now} />
-          <ReceiptsList receipts={statement?.receipts ?? []} />
+          {history}
         </div>
-        <div className="dash-side">
-          <CreatePlanForm ops={ops} agents={agentList} />
-          <AgentsPanel ops={ops} agents={agentList} onRegistered={agents.reload} />
-          <MandateHistory events={statement?.mandateEvents ?? []} />
-          <WebhooksPanel ops={ops} now={now} />
-        </div>
+        <div className="dash-side">{side}</div>
       </div>
     </main>
   );
