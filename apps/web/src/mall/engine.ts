@@ -8,6 +8,7 @@ import {
   Mesh,
   PerspectiveCamera,
   PMREMGenerator,
+  Raycaster,
   Scene,
   Vector2,
   WebGLRenderer,
@@ -22,7 +23,9 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { Actor } from "../lib/mallScript";
-import { applyStage, homesFor, performBeat, type Stagehands } from "./choreography";
+import { applyStage, buysByShop, homesFor, performBeat, type Stagehands } from "./choreography";
+import { MallLabels } from "./labels";
+import { pickAt } from "./pick";
 import { MallProps } from "./props";
 import { ScoutRig } from "./scout";
 import { Timeline } from "./timeline";
@@ -152,8 +155,9 @@ async function buildMall(canvas: HTMLCanvasElement, options: Parameters<CreateMa
     scouts[actor] = rig;
   });
   const props = new MallProps(mall, coin, lights, timeline);
-  scene.add(props.root);
-  const hands: Stagehands = { scouts, homes, props, timeline };
+  const labels = new MallLabels(timeline);
+  scene.add(props.root, labels.root);
+  const hands: Stagehands = { scouts, homes, props, labels, timeline };
   void applyStage(options.stage, hands, 0);
 
   const composer = new EffectComposer(renderer);
@@ -196,10 +200,19 @@ async function buildMall(canvas: HTMLCanvasElement, options: Parameters<CreateMa
   viewWatch.observe(canvas);
   start();
 
+  // A click on a Scout or a shop opens the inspector beside the mall.
+  const raycaster = new Raycaster();
+  const onClick = (event: MouseEvent): void => {
+    const pick = pickAt(raycaster, camera, canvas, event, { scouts, mall });
+    if (pick) options.onPick?.(pick);
+  };
+  canvas.addEventListener("click", onClick);
+
   let isDisposed = false;
   const engine: MallEngine = {
     play: (beat) => (isDisposed ? Promise.resolve() : performBeat(beat, hands)),
     setStage: (stage) => void applyStage(stage, hands),
+    setBuys: (beats) => labels.setCounts(buysByShop(beats)),
     setPaused: (paused) => timeline.setPaused(paused),
     wait: (ms) => timeline.wait(ms),
     dispose: () => {
@@ -209,7 +222,9 @@ async function buildMall(canvas: HTMLCanvasElement, options: Parameters<CreateMa
       renderer.setAnimationLoop(null);
       sizeWatch.disconnect();
       viewWatch.disconnect();
+      canvas.removeEventListener("click", onClick);
       props.dispose();
+      labels.dispose();
       bloom.dispose();
       composer.dispose();
       releaseBase();

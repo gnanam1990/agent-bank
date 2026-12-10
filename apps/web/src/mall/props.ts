@@ -14,20 +14,19 @@ import {
   type Light,
   type Object3D,
 } from "three";
+import { HERO_SHOP, MALL_STOCKS, shopFor, type ShopSite } from "./shops";
 import { easeOut, linear, type Timeline } from "./timeline";
 
 // The mall's moving set pieces: the red gate that stops a refused spend, the "market data stale" sign, the coin that
-// changes hands, the TSLAc shop that lights up on a buy, the ticker tape, and the house lights a revoke turns down.
+// changes hands, the shop that lights up on a buy, the ticker tape, and the house lights a revoke turns down.
 
 /** Where things stand, in glTF/three.js units (Y up; the corridor runs toward -Z). */
 export const SPOTS = {
   /** Behind the resting Scouts: the way to and from the shop, so one never walks through the other. */
   lane: { x: 0.5, z: -1.6 },
-  kiosk: { x: 3.15, z: -2.6 },
   gate: { x: 2.6, z: -2.6 },
   gateStop: { x: 1.85, z: -2.6 },
   stale: { x: 2.75, z: -2.6 },
-  shopInside: new Vector3(5.6, 1.1, -2.6),
   corridor: { x: 0.2, z: -9 },
 } as const;
 
@@ -89,7 +88,8 @@ export class MallProps {
   private readonly gateBar: Group;
   private readonly gateMaterial: MeshStandardMaterial;
   private readonly sign: Mesh<PlaneGeometry, MeshBasicMaterial>;
-  private readonly shopGlow: { readonly material: MeshStandardMaterial; readonly base: number }[];
+  /** Each shop's lit parts, by shop tag, so a buy lights the shop that sold the stock. */
+  private readonly shopGlow = new Map<string, { readonly material: MeshStandardMaterial; readonly base: number }[]>();
   private readonly house: { readonly material: MeshStandardMaterial; readonly base: number }[];
   private readonly lights: { readonly light: Light; readonly base: number }[];
   private readonly tape: Object3D | undefined;
@@ -119,13 +119,15 @@ export class MallProps {
     this.coin.visible = false;
     this.root.add(this.gate, this.sign, this.coin);
 
-    const shopNames = ["shop_0_1_0_light", "shop_0_1_0_ticker", "shop_0_1_0_led", "shop_0_1_0_blade_ticker"];
-    this.shopGlow = shopNames
-      .flatMap((name) => {
-        const node = mall.getObjectByName(name);
-        return node ? ownMaterials(mall, node, () => undefined) : [];
-      })
-      .map((material) => ({ material, base: material.emissiveIntensity }));
+    for (const shop of MALL_STOCKS.flatMap((symbol) => shopFor(symbol) ?? [])) {
+      const glow = ["light", "ticker", "led", "blade_ticker"]
+        .flatMap((part) => {
+          const node = mall.getObjectByName(`${shop.tag}_${part}`);
+          return node ? ownMaterials(mall, node, () => undefined) : [];
+        })
+        .map((material) => ({ material, base: material.emissiveIntensity }));
+      this.shopGlow.set(shop.tag, glow);
+    }
     this.lights = lights.map((light) => ({ light, base: light.intensity }));
 
     this.tape = mall.getObjectByName("board_tape");
@@ -193,13 +195,14 @@ export class MallProps {
     this.coin.visible = false;
   }
 
-  /** The TSLAc shop flares up: the (simulated) purchase landed. */
-  async flashShop(): Promise<void> {
+  /** The shop that sold the stock flares up: the (simulated) purchase landed. */
+  async flashShop(shop: ShopSite = HERO_SHOP): Promise<void> {
+    const glow = this.shopGlow.get(shop.tag) ?? [];
     await this.timeline.tween(
       900,
       (t) => {
         const boost = 1 + 2.2 * Math.sin(t * Math.PI);
-        for (const { material, base } of this.shopGlow) material.emissiveIntensity = base * boost * this.houseLevel;
+        for (const { material, base } of glow) material.emissiveIntensity = base * boost * this.houseLevel;
       },
       linear,
     );

@@ -182,6 +182,220 @@
   color: var(--muted);
 }
 
+/* Beside the mall: the inspector and the ledger. Side by side when the frame is wide enough, stacked otherwise. */
+.stock-mall-wrap {
+  container-type: inline-size;
+}
+
+.stock-mall-grid {
+  display: grid;
+  gap: 0.9rem;
+}
+
+@container (min-width: 760px) {
+  .stock-mall-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
+    align-items: start;
+  }
+
+  .mall-ledger {
+    margin-top: 0.5rem;
+    max-height: none;
+  }
+
+  .mall-ledger-rows {
+    max-height: 22rem;
+  }
+}
+
+.mall-ledger {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.mall-inspect-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.mall-chip {
+  padding: 0.3rem 0.7rem;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 150ms var(--ease), border-color 150ms var(--ease);
+}
+
+.mall-chip:hover {
+  border-color: var(--accent);
+}
+
+.mall-chip[aria-pressed="true"] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.mall-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mall-inspector {
+  padding: 0.8rem 0.9rem;
+  color: var(--hero-fg);
+  background: var(--hero-bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.mall-inspector .muted {
+  color: var(--hero-muted);
+}
+
+.mall-inspector .mall-chip {
+  color: var(--hero-fg);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--hero-fg) 35%, transparent);
+}
+
+.mall-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mall-inspector h3 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.mall-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 0.8rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+}
+
+.mall-facts dt {
+  color: var(--hero-muted);
+}
+
+.mall-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mall-ledger-title {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.mall-ledger-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 14rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.mall-ledger-rows:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mall-ledger-title:focus {
+  outline: none;
+}
+
+.mall-ledger-row {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr) auto;
+  grid-template-areas: "when who money" "when what money";
+  gap: 0 0.6rem;
+  padding: 0.45rem 0.2rem 0.45rem 0.55rem;
+  font-size: 0.82rem;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  animation: mall-row-in 400ms var(--ease);
+}
+
+.mall-ledger-row.tone-spent {
+  border-left-color: var(--success);
+}
+
+.mall-ledger-row.tone-refused {
+  border-left-color: var(--danger);
+}
+
+.mall-ledger-row.tone-held {
+  border-left-color: #c98a12;
+}
+
+.mall-ledger-when {
+  grid-area: when;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mall-ledger-who {
+  grid-area: who;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mall-ledger-what {
+  grid-area: what;
+  color: var(--muted);
+}
+
+.mall-ledger-money {
+  grid-area: money;
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mall-out {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.mall-in {
+  color: var(--success);
+  font-size: 0.78rem;
+}
+
+@keyframes mall-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mall-ledger-row {
+    animation: none;
+  }
+}
+
 .public-scout-still {
   justify-self: center;
   width: min(320px, 70%);

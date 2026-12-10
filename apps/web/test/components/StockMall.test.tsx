@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StockMall } from "../../src/components/StockMall";
@@ -9,7 +9,7 @@ const STAGE: Stage = { holder: "a", revoked: false };
 const CAST = ["a", "b"] as const;
 
 function beat(key: string, label: string): MallBeat {
-  return { key, label, at: Number(key.replace(/\D/g, "")) || 0, kind: "buy", actor: "a" };
+  return { key, label, at: Number(key.replace(/\D/g, "")) || 0, kind: "buy", actor: "a", note: { tone: "spent", amount: "5000000" } };
 }
 
 const ONE = beat("b1", "@atlas bought 0.05 TSLAc");
@@ -26,6 +26,7 @@ function fakeEngine() {
       return new Promise<void>((resolve) => pending.push(resolve));
     }),
     setStage: vi.fn(),
+    setBuys: vi.fn(),
     setPaused: vi.fn(),
     wait: vi.fn(() => new Promise<void>((resolve) => setTimeout(resolve, 0))),
     dispose: vi.fn(),
@@ -194,5 +195,58 @@ describe("StockMall", () => {
     expect(screen.getByRole("figure", { name: "Demo" })).toBeTruthy();
     unmount();
     expect(mall.engine.dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("StockMall ledger and inspector", () => {
+  const LEDGER = { scouts: { a: { name: "@atlas", isAgent: true }, b: { name: "@bolt", isAgent: false } } };
+  const trades = () => within(screen.getByRole("list", { name: "Trades" })).getAllByRole("listitem");
+
+  it("opens on the history, adds each beat as the mall starts acting it out, and counts the history's buys", async () => {
+    const mall = fakeEngine();
+    render(<StockMall label="Plan" mode="live" beats={[ONE, TWO, THREE]} replay={1} stage={STAGE} cast={CAST} createEngine={mall.create} ledger={LEDGER} />);
+    await screen.findByText(THREE.label, { selector: ".stock-mall-caption" });
+    expect(trades()).toHaveLength(3);
+    expect(mall.engine.setBuys).toHaveBeenCalledWith([ONE, TWO]);
+  });
+
+  it("acts out and lists a beat that lands while the mall is still loading", async () => {
+    const mall = fakeEngine();
+    let open: (engine: MallEngine) => void = () => undefined;
+    const create = vi.fn<CreateMallEngine>(() => new Promise<MallEngine>((resolve) => (open = resolve)));
+    const props = { label: "Plan", mode: "live" as const, replay: 1, stage: STAGE, cast: CAST, createEngine: create, ledger: LEDGER };
+    const { rerender } = render(<StockMall {...props} beats={[ONE, TWO]} />);
+    rerender(<StockMall {...props} beats={[ONE, TWO, THREE]} />);
+    await act(async () => open(mall.engine));
+    await screen.findByText(TWO.label, { selector: ".stock-mall-caption" });
+    await mall.finish();
+    await screen.findByText(THREE.label, { selector: ".stock-mall-caption" });
+    expect(mall.played).toEqual([TWO, THREE]);
+    expect(trades()).toHaveLength(3);
+  });
+
+  it("starts a demo round with an empty ledger and no shop counts", async () => {
+    const mall = fakeEngine();
+    render(<StockMall label="Demo" mode="loop" beats={[ONE, TWO]} stage={STAGE} cast={CAST} createEngine={mall.create} ledger={LEDGER} />);
+    await screen.findByText(ONE.label, { selector: ".stock-mall-caption" });
+    expect(trades()).toHaveLength(1);
+    expect(mall.engine.setBuys).toHaveBeenCalledWith([]);
+  });
+
+  it("opens the inspector for whatever the viewer clicks in the mall", async () => {
+    const mall = fakeEngine();
+    render(<StockMall label="Plan" mode="live" beats={[ONE]} stage={STAGE} cast={CAST} createEngine={mall.create} ledger={LEDGER} />);
+    await screen.findByText(ONE.label, { selector: ".stock-mall-caption" });
+    const onPick = mall.create.mock.calls[0]?.[1].onPick;
+    act(() => onPick?.({ kind: "scout", actor: "b" }));
+    expect(screen.getByRole("region", { name: "@bolt" }).textContent).toContain("Not the plan's agent");
+  });
+
+  it("lists the whole story beside the still fallback", () => {
+    stubReducedMotion(true);
+    const mall = fakeEngine();
+    render(<StockMall label="Plan" mode="live" beats={[ONE, TWO, THREE]} stage={STAGE} cast={CAST} createEngine={mall.create} fallback={<p>still mall</p>} ledger={LEDGER} />);
+    expect(screen.getByText("still mall")).toBeTruthy();
+    expect(trades()).toHaveLength(3);
   });
 });
