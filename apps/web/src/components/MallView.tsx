@@ -1,7 +1,7 @@
 import type { Statement } from "@agent-bank/sdk";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatUsdc, shortAddress } from "../lib/format";
-import { idleCaptionOf, liveStory, MALL_CAST, type LiveStory } from "../lib/liveStory";
+import { idleCaptionOf, liveStory, MALL_CAST, openMallCaption, type LiveStory } from "../lib/liveStory";
 import type { MallBeat, Stage } from "../lib/mallScript";
 import { StockMall } from "./StockMall";
 
@@ -178,7 +178,7 @@ export function MallView({ statement, error, freshness, onRefresh, onListView, t
             beats={NO_BEATS}
             stage={OPEN_MALL}
             cast={MALL_CAST}
-            idleCaption="The Stock Mall is open. No plan yet."
+            idleCaption={openMallCaption(statement, error)}
           />
         )}
         <div className="mall-hud">

@@ -37,3 +37,13 @@ export function idleCaptionOf(story: LiveStory): string {
   if (story.stage.revoked) return "Plan revoked: the mall is closed to every agent.";
   return `${story.handle ? `@${story.handle}` : "Your agent"} is waiting for the next request.`;
 }
+
+/**
+ * What the mall says when it has no story to tell. "No plan yet" only once a statement confirms it: before one
+ * arrives, or when it fails, the owner may well have plans.
+ */
+export function openMallCaption(statement: Statement | null, error: string | null): string {
+  if (!statement) return `The Stock Mall is open. ${error ? "Your plans could not be loaded." : "Loading your plans…"}`;
+  if (statement.plans.length === 0) return "The Stock Mall is open. No plan yet.";
+  return "The Stock Mall is open. Your plans are in Owner tools.";
+}
