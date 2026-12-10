@@ -32,10 +32,6 @@
   inset: 0;
 }
 
-.mall-view:fullscreen {
-  height: 100dvh;
-}
-
 /* The scene: the canvas fills the view; the caption floats at the bottom like a subtitle. */
 .mall-immersive,
 .mall-immersive .stock-mall,

@@ -1,7 +1,7 @@
 import type { PendingAction, PreparedAction } from "@agent-bank/sdk";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "../../src/components/Dashboard";
 import type { OwnerOps } from "../../src/components/ownerOps";
 import { PlanControls } from "../../src/components/PlanControls";
@@ -179,7 +179,20 @@ function renderDashboard(api: BankApi = fakeApi()): BankApi {
   return api;
 }
 
+/** Browsers will not focus an element inside an inert subtree; jsdom does, so the tests that need it say so. */
+function focusSkipsInert(): void {
+  const focus = HTMLElement.prototype.focus;
+  vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+    if (this.closest("[inert]")) return;
+    focus.call(this, options);
+  });
+}
+
 describe("Dashboard", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("opens on the full-screen Stock Mall with the plan floating over it", async () => {
     renderDashboard();
     const mall = await screen.findByRole("region", { name: "Stock Mall" });
@@ -193,6 +206,7 @@ describe("Dashboard", () => {
   });
 
   it("slides the owner tools over the mall and closes them with Escape", async () => {
+    focusSkipsInert();
     const user = userEvent.setup();
     renderDashboard();
     const open = await screen.findByRole("button", { name: "Owner tools" });
@@ -216,6 +230,52 @@ describe("Dashboard", () => {
     expect(screen.queryByRole("region", { name: "Owner tools" })).toBeNull();
     expect(document.activeElement).toBe(open);
     expect(open.closest("[inert]")).toBeNull();
+  });
+
+  it("hands focus back to the Owner tools button when Close puts the drawer away", async () => {
+    focusSkipsInert();
+    const user = userEvent.setup();
+    renderDashboard();
+    const open = await screen.findByRole("button", { name: "Owner tools" });
+    await user.click(open);
+    await user.click(within(screen.getByRole("region", { name: "Owner tools" })).getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(open);
+  });
+
+  it("takes the whole page full screen, so the status messages stay visible", async () => {
+    const user = userEvent.setup();
+    const request = vi.fn(async () => undefined);
+    Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+    document.documentElement.requestFullscreen = request;
+    try {
+      renderDashboard();
+      await user.click(await screen.findByRole("button", { name: "Full screen" }));
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.contexts[0]).toBe(document.documentElement);
+    } finally {
+      Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+      Reflect.deleteProperty(document, "fullscreenEnabled");
+    }
+  });
+
+  it("says the plans are loading, not missing, before the first statement arrives", async () => {
+    renderDashboard(fakeApi({ statement: vi.fn(() => new Promise<never>(() => undefined)) }));
+    const mall = await screen.findByRole("region", { name: "Stock Mall" });
+    expect(within(mall).getByRole("group", { name: "Loading your plans" })).toBeTruthy();
+    expect(within(mall).queryByRole("group", { name: "No plan yet" })).toBeNull();
+  });
+
+  it("says the plans are unavailable, not missing, when the statement fails", async () => {
+    renderDashboard(
+      fakeApi({
+        statement: vi.fn(async () => {
+          throw new Error("Could not reach the bank.");
+        }),
+      }),
+    );
+    const mall = await screen.findByRole("region", { name: "Stock Mall" });
+    expect(await within(mall).findByRole("group", { name: "Plans unavailable" })).toBeTruthy();
+    expect(within(mall).queryByRole("group", { name: "No plan yet" })).toBeNull();
   });
 
   it("hides the ledger to show more of the mall, and brings it back", async () => {

@@ -1,5 +1,5 @@
 import type { Statement } from "@agent-bank/sdk";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatUsdc, shortAddress } from "../lib/format";
 import { idleCaptionOf, liveStory, MALL_CAST, type LiveStory } from "../lib/liveStory";
 import type { MallBeat, Stage } from "../lib/mallScript";
@@ -22,20 +22,22 @@ type Props = {
 const NO_BEATS: readonly MallBeat[] = [];
 const OPEN_MALL: Stage = { holder: null, revoked: false };
 
-/** The browser's full-screen mode for one element, where the browser offers it. */
-function useFullScreen(target: RefObject<HTMLElement | null>) {
+/**
+ * The browser's full-screen mode, where it offers one. It takes the whole page rather than the mall alone: the status
+ * dock that reports a failed action lives outside the mall, and a full-screen mall would hide it.
+ */
+function useFullScreen() {
   const [isOn, setIsOn] = useState(false);
   useEffect(() => {
-    const sync = (): void =>
-      setIsOn(document.fullscreenElement !== null && document.fullscreenElement === target.current);
+    const sync = (): void => setIsOn(document.fullscreenElement !== null);
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
-  }, [target]);
+  }, []);
   const canUse = typeof document !== "undefined" && document.fullscreenEnabled === true;
   const toggle = (): void => {
-    // A refused request (no user gesture, a policy) leaves the mall as it was: there is nothing else to undo.
-    const step = document.fullscreenElement ? document.exitFullscreen() : target.current?.requestFullscreen();
-    void step?.catch(() => undefined);
+    // A refused request (no user gesture, a policy) leaves the page as it was: there is nothing else to undo.
+    const step = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    void step.catch(() => undefined);
   };
   return { canUse, isOn, toggle };
 }
@@ -64,6 +66,24 @@ function PlanHud({ story, freshness }: { readonly story: LiveStory; readonly fre
   );
 }
 
+function NoticeHud({
+  label,
+  text,
+  freshness,
+}: {
+  readonly label: string;
+  readonly text: string;
+  readonly freshness: string;
+}) {
+  return (
+    <div className="mall-hud-card" role="group" aria-label={label}>
+      <p className="mall-hud-eyebrow">{label}</p>
+      <p className="mall-hud-left">{text}</p>
+      <p className="mall-hud-fresh">{freshness}</p>
+    </div>
+  );
+}
+
 function EmptyHud({ freshness }: { readonly freshness: string }) {
   return (
     <div className="mall-hud-card" role="group" aria-label="No plan yet">
@@ -75,36 +95,64 @@ function EmptyHud({ freshness }: { readonly freshness: string }) {
   );
 }
 
+/** "No plan yet" only once a statement says so: before it arrives, or when it fails, the plans may well exist. */
+function HudFor({
+  statement,
+  story,
+  error,
+  freshness,
+}: {
+  readonly statement: Statement | null;
+  readonly story: LiveStory | null;
+  readonly error: string | null;
+  readonly freshness: string;
+}) {
+  if (story) return <PlanHud story={story} freshness={freshness} />;
+  if (!statement) {
+    return error ? (
+      <NoticeHud
+        label="Plans unavailable"
+        text="The bank could not be reached. Your plans are safe on chain; Refresh to try again."
+        freshness={freshness}
+      />
+    ) : (
+      <NoticeHud label="Loading your plans" text="Reading your plans from the bank…" freshness={freshness} />
+    );
+  }
+  if (statement.plans.length === 0) return <EmptyHud freshness={freshness} />;
+  return <NoticeHud label="Plan details" text="Open Owner tools to see your plans." freshness={freshness} />;
+}
+
 export function MallView({ statement, error, freshness, onRefresh, onListView, tools }: Props) {
   const story = useMemo(() => liveStory(statement), [statement]);
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const [isLedgerOpen, setIsLedgerOpen] = useState(true);
-  const root = useRef<HTMLElement>(null);
+  const wasToolsOpen = useRef(false);
   const toolsButton = useRef<HTMLButtonElement>(null);
   const toolsPanel = useRef<HTMLElement>(null);
-  const fullScreen = useFullScreen(root);
+  const fullScreen = useFullScreen();
 
-  // Opening the tools moves focus into them; Escape or Close puts them away and hands focus back to the button.
+  // Opening the tools moves focus into them. Closing hands focus back to the button, but only after React has committed
+  // the close: until then the button is still inside the inert scene, where a browser will not focus it.
   useEffect(() => {
-    if (!isToolsOpen) return;
+    if (!isToolsOpen) {
+      if (wasToolsOpen.current) toolsButton.current?.focus();
+      wasToolsOpen.current = false;
+      return;
+    }
+    wasToolsOpen.current = true;
     toolsPanel.current?.focus();
     const onKey = (event: KeyboardEvent): void => {
       // A field that handles Escape itself (clearing a value, closing its own list) keeps the drawer open.
       if (event.key !== "Escape" || event.defaultPrevented) return;
       setIsToolsOpen(false);
-      toolsButton.current?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [isToolsOpen]);
 
-  const closeTools = (): void => {
-    setIsToolsOpen(false);
-    toolsButton.current?.focus();
-  };
-
   return (
-    <section className="mall-view" aria-label="Stock Mall" ref={root}>
+    <section className="mall-view" aria-label="Stock Mall">
       <h1 className="visually-hidden">Stock Allowance: owner dashboard</h1>
       {/* While the drawer is open it covers the scene and the controls, so they leave the tab order. */}
       <div className="mall-scene" inert={isToolsOpen}>
@@ -139,7 +187,7 @@ export function MallView({ statement, error, freshness, onRefresh, onListView, t
               {error}
             </p>
           ) : null}
-          {story ? <PlanHud story={story} freshness={freshness} /> : <EmptyHud freshness={freshness} />}
+          <HudFor statement={statement} story={story} error={error} freshness={freshness} />
           <div className="mall-hud-controls" role="group" aria-label="Mall controls">
             <button
               type="button"
@@ -185,7 +233,7 @@ export function MallView({ statement, error, freshness, onRefresh, onListView, t
       >
         <div className="mall-tools-head">
           <h2 id="owner-tools-title">Owner tools</h2>
-          <button type="button" className="btn-ghost btn-small" onClick={closeTools}>
+          <button type="button" className="btn-ghost btn-small" onClick={() => setIsToolsOpen(false)}>
             Close
           </button>
         </div>
