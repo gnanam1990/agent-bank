@@ -1,5 +1,5 @@
 import type { MandateEvent, PlanView, RequestView, Statement } from "@agent-bank/sdk";
-import { formatTestUsdc, shortAddress } from "./format";
+import { formatTestUsdc, formatUsdc, shortAddress } from "./format";
 
 // Turns a plan's real activity into the beats the Stock Mall acts out: a Scout buys at the stock shop, is stopped at
 // the gate, holds back on stale data, passes the plan's glow to another Scout, or the lights go down on a revoke.
@@ -8,6 +8,21 @@ import { formatTestUsdc, shortAddress } from "./format";
 /** The two Scout models: A (blue) and B (white and amber). Further agents take turns with them. */
 export type Actor = "a" | "b";
 
+/** What a beat did to the plan's money: spent it, was refused or held back, or changed the plan itself. */
+export type Tone = "plan" | "spent" | "refused" | "held" | "revoked";
+
+export interface BeatNote {
+  readonly tone: Tone;
+  /** USDC base units that left the plan; null when no money moved or the bank gave no amount. */
+  readonly amount: string | null;
+}
+
+/** The (simulated) stock a buy got: the shop the Scout walks to. */
+export interface BeatFill {
+  readonly symbol: string;
+  readonly display: string;
+}
+
 interface BeatBase {
   /** Stable across polls, so a beat already played is never played again. */
   readonly key: string;
@@ -15,9 +30,14 @@ interface BeatBase {
   readonly label: string;
   /** Unix seconds (estimated from the block for on-chain events); orders the story. */
   readonly at: number;
+  readonly note: BeatNote;
 }
 
-export type ActorBeat = BeatBase & { readonly kind: "arrive" | "buy" | "refused" | "skipped" | "revoked"; readonly actor: Actor };
+export type ActorBeat = BeatBase & {
+  readonly kind: "arrive" | "buy" | "refused" | "skipped" | "revoked";
+  readonly actor: Actor;
+  readonly fill?: BeatFill;
+};
 export type HandoverBeat = BeatBase & { readonly kind: "handover"; readonly from: Actor; readonly to: Actor };
 export type MallBeat = ActorBeat | HandoverBeat;
 
@@ -82,7 +102,8 @@ export function castAgents(statement: Statement, planId: string): Map<string, Ac
   return cast;
 }
 
-function namesOf(statement: Statement, planId: string): Map<string, string> {
+/** Each signer's @handle, for the signers that have one, keyed by lower-cased address. */
+export function namesOf(statement: Statement, planId: string): Map<string, string> {
   const { plan, requests } = historyOf(statement, planId);
   const names = new Map<string, string>();
   for (const agent of [...requests.map((r) => r.agent), ...(plan ? [plan.agent] : [])]) {
@@ -111,14 +132,16 @@ function requestBeat(request: RequestView, who: string, actor: Actor): MallBeat 
     case "confirmed": {
       const fill = request.paperFill;
       const spent = formatTestUsdc(request.amount);
-      const label = fill ? `${who} bought ${fill.display} ${fill.symbol} for ${spent} (simulated)` : `${who} spent ${spent}`;
-      return { ...base, kind: "buy", label };
+      const note = { tone: "spent", amount: request.amount } as const;
+      if (!fill) return { ...base, kind: "buy", note, label: `${who} spent ${spent}` };
+      const label = `${who} bought ${fill.display} ${fill.symbol} for ${spent} (simulated)`;
+      return { ...base, kind: "buy", note, label, fill: { symbol: fill.symbol, display: fill.display } };
     }
     case "refused":
     case "reverted":
-      return { ...base, kind: "refused", label: `${who} was refused: ${refusalReason(request)}` };
+      return { ...base, kind: "refused", note: { tone: "refused", amount: null }, label: `${who} was refused: ${refusalReason(request)}` };
     case "skipped":
-      return { ...base, kind: "skipped", label: `${who} held back: ${skipReason(request)}` };
+      return { ...base, kind: "skipped", note: { tone: "held", amount: null }, label: `${who} held back: ${skipReason(request)}` };
     default:
       return null;
   }
@@ -126,13 +149,14 @@ function requestBeat(request: RequestView, who: string, actor: Actor): MallBeat 
 
 function mandateBeat(event: MandateEvent, at: number, who: (signer: string | null) => string, actorOf: (signer: string | null) => Actor): MallBeat {
   const key = `mandate:${event.txHash}:${event.kind}`;
+  const note = { tone: event.kind === "revoked" ? "revoked" : "plan", amount: null } as const;
   switch (event.kind) {
     case "created":
-      return { key, at, kind: "arrive", actor: actorOf(event.newSigner), label: `Plan created for ${who(event.newSigner)}` };
+      return { key, at, note, kind: "arrive", actor: actorOf(event.newSigner), label: `Plan created for ${who(event.newSigner)}` };
     case "replaced":
-      return { key, at, kind: "handover", from: actorOf(event.oldSigner), to: actorOf(event.newSigner), label: `Plan handed over from ${who(event.oldSigner)} to ${who(event.newSigner)}` };
+      return { key, at, note, kind: "handover", from: actorOf(event.oldSigner), to: actorOf(event.newSigner), label: `Plan handed over from ${who(event.oldSigner)} to ${who(event.newSigner)}` };
     case "revoked":
-      return { key, at, kind: "revoked", actor: actorOf(event.oldSigner), label: "Plan revoked: no agent can spend from it" };
+      return { key, at, note, kind: "revoked", actor: actorOf(event.oldSigner), label: "Plan revoked: no agent can spend from it" };
   }
 }
 
@@ -164,15 +188,54 @@ export function stageFor(plan: PlanView, cast: ReadonlyMap<string, Actor>): Stag
 }
 
 /** The judge walkthrough, acted out on the sign-in page with no account: illustrative amounts, no chain reads. */
+const PLAN_NOTE: BeatNote = { tone: "plan", amount: null };
+const REFUSED_NOTE: BeatNote = { tone: "refused", amount: null };
+
 export const DEMO_BEATS: readonly MallBeat[] = [
-  { key: "demo:1", at: 1, kind: "arrive", actor: "a", label: "Plan created for Scout A: 20.00 test USDC a week" },
-  { key: "demo:2", at: 2, kind: "buy", actor: "a", label: "Scout A bought 0.0295 TSLAc for 12.00 test USDC (simulated)" },
-  { key: "demo:3", at: 3, kind: "handover", from: "a", to: "b", label: "Plan handed over from Scout A to Scout B" },
-  { key: "demo:4", at: 4, kind: "refused", actor: "b", label: "Scout B was refused: asked 10.00 test USDC, 8.00 test USDC left this week" },
-  { key: "demo:5", at: 5, kind: "skipped", actor: "b", label: "Scout B held back: TSLAc price data is stale" },
-  { key: "demo:6", at: 6, kind: "buy", actor: "b", label: "Scout B bought 0.0197 TSLAc for 8.00 test USDC (simulated)" },
-  { key: "demo:7", at: 7, kind: "refused", actor: "a", label: "Scout A was refused: no longer the plan's agent" },
+  { key: "demo:1", at: 1, note: PLAN_NOTE, kind: "arrive", actor: "a", label: "Plan created for Scout A: 20.00 test USDC a week" },
+  {
+    key: "demo:2",
+    at: 2,
+    note: { tone: "spent", amount: "12000000" },
+    kind: "buy",
+    actor: "a",
+    fill: { symbol: "TSLAc", display: "0.0295" },
+    label: "Scout A bought 0.0295 TSLAc for 12.00 test USDC (simulated)",
+  },
+  { key: "demo:3", at: 3, note: PLAN_NOTE, kind: "handover", from: "a", to: "b", label: "Plan handed over from Scout A to Scout B" },
+  { key: "demo:4", at: 4, note: REFUSED_NOTE, kind: "refused", actor: "b", label: "Scout B was refused: asked 10.00 test USDC, 8.00 test USDC left this week" },
+  { key: "demo:5", at: 5, note: { tone: "held", amount: null }, kind: "skipped", actor: "b", label: "Scout B held back: TSLAc price data is stale" },
+  {
+    key: "demo:6",
+    at: 6,
+    note: { tone: "spent", amount: "8000000" },
+    kind: "buy",
+    actor: "b",
+    fill: { symbol: "TSLAc", display: "0.0197" },
+    label: "Scout B bought 0.0197 TSLAc for 8.00 test USDC (simulated)",
+  },
+  { key: "demo:7", at: 7, note: REFUSED_NOTE, kind: "refused", actor: "a", label: "Scout A was refused: no longer the plan's agent" },
 ];
+
+export interface Pop {
+  readonly text: string;
+  readonly tone: Tone;
+}
+
+/** The word or amount that floats up over a Scout as a beat lands; null for beats that move no money. */
+export function popFor(beat: MallBeat): Pop | null {
+  const { tone, amount } = beat.note;
+  switch (tone) {
+    case "spent":
+      return { tone, text: amount ? `−${formatUsdc(amount)} USDC` : "Bought" };
+    case "refused":
+      return { tone, text: "Refused" };
+    case "held":
+      return { tone, text: "Held back" };
+    default:
+      return null;
+  }
+}
 
 /** A public agent page has no plan data, so the agent's Scout comes from its handle: the same every visit. */
 export function publicActor(handle: string): Actor {

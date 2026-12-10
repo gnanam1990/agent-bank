@@ -1,6 +1,6 @@
 import { mandateEventSchema, type MandateEvent, type PaperFillView } from "@agent-bank/sdk";
 import { describe, expect, it } from "vitest";
-import { DEMO_BEATS, castAgents, focusPlan, newBeats, planBeats, publicActor, stageFor } from "../../src/lib/mallScript";
+import { DEMO_BEATS, castAgents, focusPlan, newBeats, planBeats, popFor, publicActor, stageFor } from "../../src/lib/mallScript";
 import { NOW, SIGNER, TX, makeObservation, makePlan, makeRequest, makeStatement } from "../fixtures";
 
 const SIGNER_B = "0x9999999999999999999999999999999999999999";
@@ -140,6 +140,16 @@ describe("planBeats", () => {
     ]);
   });
 
+  it("notes what each beat did to the plan's money, for the ledger and the pop-ups", () => {
+    expect(planBeats(story(), "1").map((b) => b.note)).toEqual([
+      { tone: "plan", amount: null },
+      { tone: "spent", amount: "12000000" },
+      { tone: "plan", amount: null },
+      { tone: "refused", amount: null },
+      { tone: "held", amount: null },
+    ]);
+  });
+
   it("gives every beat a stable key so a replay never repeats one", () => {
     const keys = planBeats(story(), "1").map((b) => b.key);
     expect(new Set(keys).size).toBe(keys.length);
@@ -174,6 +184,28 @@ describe("DEMO_BEATS", () => {
     expect(DEMO_BEATS.map((b) => b.kind)).toEqual(["arrive", "buy", "handover", "refused", "skipped", "buy", "refused"]);
     expect(DEMO_BEATS.map((b) => ("actor" in b ? b.actor : `${b.from}>${b.to}`))).toEqual(["a", "a", "a>b", "b", "b", "b", "a"]);
     expect(new Set(DEMO_BEATS.map((b) => b.key)).size).toBe(DEMO_BEATS.length);
+  });
+});
+
+describe("popFor", () => {
+  it("floats the amount spent over a buy, and a word over a refusal or a hold", () => {
+    const [arrive, buy, , refused, skipped] = planBeats(story(), "1");
+    expect(buy && popFor(buy)).toEqual({ text: "−12.00 USDC", tone: "spent" });
+    expect(refused && popFor(refused)).toEqual({ text: "Refused", tone: "refused" });
+    expect(skipped && popFor(skipped)).toEqual({ text: "Held back", tone: "held" });
+    expect(arrive && popFor(arrive)).toBeNull();
+  });
+
+  it("names no amount for a buy whose amount the bank did not give", () => {
+    const beat = { key: "k", at: 1, kind: "buy", actor: "a", label: "x", note: { tone: "spent", amount: null } } as const;
+    expect(popFor(beat)).toEqual({ text: "Bought", tone: "spent" });
+  });
+});
+
+describe("DEMO_BEATS notes", () => {
+  it("spends the demo plan's whole 20 USDC across its two buys", () => {
+    const spent = DEMO_BEATS.flatMap((b) => (b.note.tone === "spent" && b.note.amount ? [BigInt(b.note.amount)] : []));
+    expect(spent).toEqual([12_000_000n, 8_000_000n]);
   });
 });
 

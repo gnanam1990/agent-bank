@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import type { ScoutCard } from "../lib/mallLedger";
 import { newBeats, type Actor, type MallBeat, type Stage } from "../lib/mallScript";
-import type { CreateMallEngine, MallEngine } from "../mall/types";
+import type { CreateMallEngine, MallEngine, MallPick } from "../mall/types";
+import { MallLedger } from "./MallLedger";
 import { ScoutsShowcase } from "./ScoutsShowcase";
 
 /** Rest between rounds of a looping demo, in mall time. */
@@ -23,6 +25,12 @@ type Props = {
   /** Shown instead of the scene for reduced motion or a browser that cannot draw it. */
   readonly fallback?: ReactNode;
   readonly createEngine?: CreateMallEngine;
+  /** Shows the trade ledger and the Scout and shop inspector beside the mall. */
+  readonly ledger?: {
+    readonly scouts: Partial<Record<Actor, ScoutCard>>;
+    /** A demo story's weekly cap, when the week should be worked out from the beats so far. */
+    readonly storyCap?: string;
+  };
 };
 
 /** Loads three.js and the mall only where WebGL exists, so tests and old browsers get the fallback. */
@@ -35,7 +43,12 @@ const loadMallEngine: CreateMallEngine = async (canvas, options) => {
 type Status = "loading" | "ready" | "failed";
 
 /** The agents' work, acted out by the Scouts in the 3D Stock Mall. */
-export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_REPLAY, idleCaption, fallback, createEngine = loadMallEngine }: Props) {
+/** Live mode opens on the plan's history, minus the latest beats it is about to act out. */
+function historyOf(beats: readonly MallBeat[], replay: number): readonly MallBeat[] {
+  return beats.slice(0, Math.max(beats.length - replay, 0));
+}
+
+export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_REPLAY, idleCaption, fallback, createEngine = loadMallEngine, ledger }: Props) {
   const isStill = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<MallEngine | null>(null);
@@ -47,6 +60,12 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
   const [status, setStatus] = useState<Status>("loading");
   const [caption, setCaption] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
+  /** The beats the ledger lists: the history, then each beat as the mall starts acting it out. */
+  // One snapshot of the history for both the ledger and the play queue, so a beat that lands while the mall is still
+  // loading is acted out and listed, never skipped by one and shown by the other.
+  const [history] = useState<readonly MallBeat[]>(() => (mode === "live" ? historyOf(beats, replay) : []));
+  const [played, setPlayed] = useState<readonly MallBeat[]>(history);
+  const [pick, setPick] = useState<MallPick | null>(null);
   const castKey = cast.join(",");
   // Polls hand over a new stage object each time; only a real change should move the glow or the lights.
   const stageKey = `${stage.holder ?? "-"}:${stage.revoked}`;
@@ -75,7 +94,7 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
     };
     canvas.addEventListener("webglcontextlost", handleLost);
     setStatus("loading");
-    createEngine(canvas, { cast: castKey.split(",") as Actor[], stage: stageRef.current }).then(
+    createEngine(canvas, { cast: castKey.split(",") as Actor[], stage: stageRef.current, onPick: setPick }).then(
       (created) => {
         if (isCancelled) return created.dispose();
         engineRef.current = created;
@@ -98,6 +117,7 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
 
   /** Plays one beat; a beat that throws means the scene is broken, so the still fallback takes over. */
   async function act(current: MallEngine, beat: MallBeat): Promise<boolean> {
+    setPlayed((list) => [...list, beat]);
     try {
       await current.play(beat);
       return engineRef.current === current;
@@ -116,7 +136,8 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
   useEffect(() => {
     if (!engine || mode !== "live") return;
     if (seen.current === null) {
-      seen.current = new Set(beats.slice(0, Math.max(beats.length - replay, 0)).map((b) => b.key));
+      seen.current = new Set(history.map((b) => b.key));
+      engine.setBuys(history);
     }
     const known = seen.current;
     const fresh = newBeats(beats, known);
@@ -142,7 +163,7 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
       }
     })();
     // `act` only reads refs and state setters, so it is left out of the dependencies.
-  }, [engine, beats, mode, replay]);
+  }, [engine, beats, mode, history]);
 
   // Between beats, keep the glow and the lights where the plan stands.
   useEffect(() => {
@@ -158,6 +179,8 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
     void (async () => {
       while (isLive()) {
         engine.setStage(stageRef.current);
+        engine.setBuys([]);
+        setPlayed([]);
         for (const beat of beatsRef.current) {
           if (!isLive()) return;
           setCaption(beat.label);
@@ -179,9 +202,28 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
     setIsPaused(next);
   }
 
-  if (isStill || status === "failed") return <>{fallback ?? <ScoutsShowcase />}</>;
+  const isDrawn = !isStill && status !== "failed";
+  // Without the 3D scene there is nothing to wait for: the ledger lists the whole story at once.
+  const listed = isDrawn ? played : beats;
+  const side = ledger ? (
+    <MallLedger beats={listed} scouts={ledger.scouts} cast={cast} clock={mode === "live" ? "time" : "step"} storyCap={ledger.storyCap} pick={pick} onPick={setPick} />
+  ) : null;
 
-  return (
+  if (!isDrawn) {
+    const still = <>{fallback ?? <ScoutsShowcase />}</>;
+    return side ? (
+      <div className="stock-mall-wrap">
+        <div className="stock-mall-grid">
+          {still}
+          {side}
+        </div>
+      </div>
+    ) : (
+      still
+    );
+  }
+
+  const scene = (
     <figure className="stock-mall" aria-label={label}>
       <div className="stock-mall-stage">
         <canvas ref={canvasRef} className="stock-mall-canvas" aria-hidden="true" />
@@ -200,5 +242,15 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
         </span>
       </figcaption>
     </figure>
+  );
+  return side ? (
+    <div className="stock-mall-wrap">
+      <div className="stock-mall-grid">
+        {scene}
+        {side}
+      </div>
+    </div>
+  ) : (
+    scene
   );
 }

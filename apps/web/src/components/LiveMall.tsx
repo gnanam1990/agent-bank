@@ -1,5 +1,6 @@
 import type { Statement } from "@agent-bank/sdk";
 import { useMemo } from "react";
+import { scoutCards } from "../lib/mallLedger";
 import { castAgents, focusPlan, planBeats, stageFor, type Actor } from "../lib/mallScript";
 import { StockMall } from "./StockMall";
 
@@ -20,6 +21,7 @@ export function LiveMall({ statement }: Props) {
         handle: plan.agent.handle,
         beats: planBeats(statement, plan.planId),
         stage: stageFor(plan, castAgents(statement, plan.planId)),
+        scouts: scoutCards(statement, plan.planId),
       };
     } catch {
       // The mall only retells what the dashboard already lists; a statement it cannot read hides the mall, not the page.
@@ -33,7 +35,8 @@ export function LiveMall({ statement }: Props) {
     <section className="panel stock-mall-panel" aria-labelledby="stock-mall-title">
       <h2 id="stock-mall-title">Stock Mall · plan #{story.planId}</h2>
       <p className="small muted">
-        Live: buys at the shop, refusals at the red gate, stale-data holds and handovers, acted out as the bank settles them.
+        Live: buys at each stock's shop, refusals at the red gate, stale-data holds and handovers, acted out as the bank
+        settles them. Click a Scout or a shop to inspect it.
       </p>
       <StockMall
         key={story.planId}
@@ -42,6 +45,7 @@ export function LiveMall({ statement }: Props) {
         beats={story.beats}
         stage={story.stage}
         cast={CAST}
+        ledger={{ scouts: story.scouts }}
         idleCaption={story.stage.revoked ? "Plan revoked: the mall is closed to every agent." : `${who} is waiting for the next request.`}
       />
     </section>

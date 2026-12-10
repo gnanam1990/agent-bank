@@ -12,6 +12,11 @@ import { Address, ExplorerLink } from "./ui";
 
 const DEMO_STAGE: Stage = { holder: "a", revoked: false };
 const DEMO_CAST: readonly Actor[] = ["a", "b"];
+/** The demo plan's ledger: its agent and week are worked out from the story so far, against a 20 test USDC cap. */
+const DEMO_LEDGER = {
+  scouts: { a: { name: "Scout A", isAgent: false }, b: { name: "Scout B", isAgent: false } },
+  storyCap: "20000000",
+} as const;
 
 type Props = {
   readonly api: Pick<BankApi, "prepareWallet" | "authChallenge" | "authVerify">;
@@ -111,6 +116,7 @@ export function SignIn({ api, getWallet, explorerUrl, onSignedIn }: Props) {
           beats={DEMO_BEATS}
           stage={DEMO_STAGE}
           cast={DEMO_CAST}
+          ledger={DEMO_LEDGER}
           idleCaption="Scout A and Scout B share one plan in the Stock Mall."
         />
       </section>

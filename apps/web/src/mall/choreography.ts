@@ -1,6 +1,9 @@
-import type { Actor, MallBeat, Stage } from "../lib/mallScript";
+import { Vector3 } from "three";
+import { popFor, type Actor, type ActorBeat, type MallBeat, type Stage } from "../lib/mallScript";
+import type { MallLabels } from "./labels";
 import { SPOTS, type MallProps } from "./props";
 import { RING_DIM, type ScoutRig } from "./scout";
+import { HERO_SHOP, shopFor, type ShopSite } from "./shops";
 import type { Timeline } from "./timeline";
 
 // What each beat looks like in the mall. Every step is awaited on mall time, so a beat can be paused mid-move.
@@ -15,12 +18,25 @@ export interface Stagehands {
   readonly scouts: Partial<Record<Actor, ScoutRig>>;
   readonly homes: Partial<Record<Actor, Home>>;
   readonly props: MallProps;
+  readonly labels: MallLabels;
   readonly timeline: Timeline;
 }
 
 const FACE_SHOP = Math.PI / 2;
 const DEG = Math.PI / 180;
 const REVOKED_LIGHTS = 0.3;
+/** How far above a Scout's feet its pop-up starts. */
+const OVERHEAD = 1.9;
+
+function overhead(scout: ScoutRig): Vector3 {
+  return scout.mover.getWorldPosition(new Vector3()).setY(OVERHEAD);
+}
+
+/** Floats the beat's amount or verdict up from a spot; nothing for beats that move no money. */
+function popAt(beat: MallBeat, at: Vector3, hands: Stagehands): Promise<void> {
+  const pop = popFor(beat);
+  return pop ? hands.labels.pop(pop.text, pop.tone, at) : Promise.resolve();
+}
 
 /** Where each Scout rests: side by side for a plan, the only one in the middle on a public page. */
 export function homesFor(cast: readonly Actor[]): Partial<Record<Actor, Home>> {
@@ -57,29 +73,38 @@ async function arrive(scout: ScoutRig, home: Home | undefined, hands: Stagehands
   await hands.timeline.wait(200);
 }
 
-async function buy(scout: ScoutRig, home: Home | undefined, hands: Stagehands): Promise<void> {
-  await goToShop(scout, SPOTS.kiosk);
-  await scout.turnTo(FACE_SHOP);
+/** Walks to the shop of the stock bought (the hero shop when the mall has none for it) and pays at the counter. */
+async function buy(scout: ScoutRig, home: Home | undefined, hands: Stagehands, beat: ActorBeat): Promise<void> {
+  const own = beat.fill ? shopFor(beat.fill.symbol) : null;
+  const shop = own ?? HERO_SHOP;
+  const inside = new Vector3(shop.inside.x, shop.inside.y, shop.inside.z);
+  await goToShop(scout, shop.stand);
+  await scout.turnTo(shop.face);
   await scout.arm("px", 70, 280);
-  await hands.props.flyCoin(scout.hand("px"), SPOTS.shopInside, 800, 0.6);
-  await Promise.all([hands.props.flashShop(), scout.hop(), scout.arm("px", 0, 400)]);
+  await hands.props.flyCoin(scout.hand("px"), inside, 800, 0.6);
+  if (own) hands.labels.countBuy(own);
+  // The shares float out of the shop's opening, clear of the amount over the Scout.
+  const doorway = new Vector3(shop.stand.x + (shop.inside.x - shop.stand.x) * 0.6, 1.5, shop.stand.z - 0.4);
+  const gain = beat.fill ? hands.labels.pop(`+${beat.fill.display} ${beat.fill.symbol}`, "gain", doorway) : Promise.resolve();
+  await Promise.all([hands.props.flashShop(shop), scout.hop(), scout.arm("px", 0, 400), popAt(beat, overhead(scout), hands), gain]);
   await goHome(scout, home);
 }
 
-async function refused(scout: ScoutRig, home: Home | undefined, hands: Stagehands): Promise<void> {
+async function refused(scout: ScoutRig, home: Home | undefined, hands: Stagehands, beat: ActorBeat): Promise<void> {
   await Promise.all([goToShop(scout, SPOTS.gateStop), hands.props.closeGate()]);
   await scout.turnTo(FACE_SHOP);
-  await Promise.all([hands.props.flashGate(), scout.shake()]);
+  const gate = new Vector3(SPOTS.gate.x, OVERHEAD, SPOTS.gate.z);
+  await Promise.all([hands.props.flashGate(), scout.shake(), popAt(beat, gate, hands)]);
   await scout.slump(true);
   await Promise.all([goHome(scout, home), hands.props.openGate()]);
   await scout.slump(false);
 }
 
-async function skipped(scout: ScoutRig, home: Home | undefined, hands: Stagehands): Promise<void> {
+async function skipped(scout: ScoutRig, home: Home | undefined, hands: Stagehands, beat: ActorBeat): Promise<void> {
   await goToShop(scout, SPOTS.stale);
   await scout.turnTo(FACE_SHOP);
   await hands.props.showStaleSign();
-  await scout.lookUp(1600);
+  await Promise.all([scout.lookUp(1600), popAt(beat, overhead(scout), hands)]);
   await Promise.all([hands.props.hideStaleSign(), goHome(scout, home)]);
 }
 
@@ -114,14 +139,24 @@ export async function performBeat(beat: MallBeat, hands: Stagehands): Promise<vo
     case "arrive":
       return arrive(scout, home, hands);
     case "buy":
-      return buy(scout, home, hands);
+      return buy(scout, home, hands, beat);
     case "refused":
-      return refused(scout, home, hands);
+      return refused(scout, home, hands, beat);
     case "skipped":
-      return skipped(scout, home, hands);
+      return skipped(scout, home, hands, beat);
     case "revoked":
       return revoked(Object.values(hands.scouts).filter((s): s is ScoutRig => s !== undefined), hands);
   }
+}
+
+/** How many of these beats bought at each shop the mall has. */
+export function buysByShop(beats: readonly MallBeat[]): Map<ShopSite, number> {
+  const counts = new Map<ShopSite, number>();
+  for (const beat of beats) {
+    const shop = beat.kind === "buy" && beat.fill ? shopFor(beat.fill.symbol) : null;
+    if (shop) counts.set(shop, (counts.get(shop) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /** Sets the glow and the lights to where the plan stands. */
