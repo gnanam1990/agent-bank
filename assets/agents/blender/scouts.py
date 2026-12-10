@@ -3,14 +3,17 @@
 Needs Blender 5.0 or later (the EEVEE engine id and slotted-action API used here). Run headless from the
 repository root; --python-exit-code 1 makes a bad option or a script error fail the shell command:
   blender -b --factory-startup --python-exit-code 1 -P assets/agents/blender/scouts.py -- \
-      --mode hero|avatar_a|avatar_b [--out assets/agents/renders] [--still 1,80,140] [--scale 50]
+      --mode hero|avatar_a|avatar_b|web [--out assets/agents/renders] [--still 1,80,140] [--scale 50]
 
---out defaults to assets/agents/renders (gitignored). Without --still the whole animation is rendered.
+--out defaults to assets/agents/renders (gitignored), or apps/web/public/mall for web. Without --still the
+whole animation is rendered.
 
 hero      1920x1080, 240 frames in the Stock Mall: Scout A hands the plan coin to Scout B (the on-chain
           handover) under shop signs for Coinbase tokenized stocks, then both wave.
 avatar_a  768x768 transparent idle loop of Scout A holding the coin.
 avatar_b  768x768 transparent idle loop of Scout B with a wave.
+web       glTF binaries for the three.js scene: mall.glb, scout-a.glb, scout-b.glb and coin.glb, Y up, static
+          (no animation, cameras or lights), text and modifiers baked into meshes. Takes no --still/--scale.
 """
 
 import math
@@ -28,20 +31,25 @@ AMBER = "#FFB020"
 HERO_FRAMES = 240
 AVATAR_FRAMES = 120
 FPS = 30
+LOW_POLY = False  # set by --mode web: fewer sphere and torus segments for real-time use
+
+
+def hex_rgb(hex_color):
+    """'#RRGGBB' -> sRGB-encoded channels in 0..1."""
+    h = hex_color.lstrip("#")
+    return [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
 
 
 def srgb(hex_color, alpha=1.0):
-    h = hex_color.lstrip("#")
-    out = []
-    for i in (0, 2, 4):
-        c = int(h[i:i + 2], 16) / 255.0
-        out.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    out = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in hex_rgb(hex_color)]
     return (*out, alpha)
 
 
-MODES = ("hero", "avatar_a", "avatar_b")
+MODES = ("hero", "avatar_a", "avatar_b", "web")
 MIN_BLENDER = (5, 0, 0)
-DEFAULT_OUT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "renders"))
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_OUT = os.path.normpath(os.path.join(HERE, os.pardir, "renders"))
+WEB_OUT = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, os.pardir, "apps", "web", "public", "mall"))
 
 
 def fail(message):
@@ -78,12 +86,15 @@ def parse_args(argv):
     mode = raw.get("mode", "hero")
     if mode not in MODES:
         fail(f"--mode must be one of {', '.join(MODES)}, got {mode!r}")
+    if mode == "web" and ("still" in raw or "scale" in raw):
+        fail("--still and --scale do not apply to --mode web")
     scale_text = raw.get("scale", "100")
     if not scale_text.isdigit() or not 1 <= int(scale_text) <= 100:
         fail(f"--scale takes a percentage from 1 to 100, got {scale_text!r}")
     last_frame = HERO_FRAMES if mode == "hero" else AVATAR_FRAMES
     stills = parse_frames(raw["still"], last_frame) if "still" in raw else ()
-    return {"mode": mode, "out": os.path.abspath(raw.get("out", DEFAULT_OUT)), "stills": stills, "scale": int(scale_text)}
+    out = os.path.abspath(raw.get("out", WEB_OUT if mode == "web" else DEFAULT_OUT))
+    return {"mode": mode, "out": out, "stills": stills, "scale": int(scale_text)}
 
 
 # ---------------------------------------------------------------- scene helpers
@@ -140,7 +151,8 @@ def rounded_box(name, dims, loc, radius, mat, levels=2):
 
 
 def ellipsoid(name, radii, loc, mat, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=48, ring_count=24, location=loc, rotation=rot)
+    segments, rings = (32, 16) if LOW_POLY else (48, 24)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=segments, ring_count=rings, location=loc, rotation=rot)
     return finish_mesh(bpy.context.active_object, name, radii, mat)
 
 
@@ -150,8 +162,9 @@ def cylinder(name, radius, depth, loc, mat, rot=(0, 0, 0), verts=48):
 
 
 def torus(name, major, minor, loc, mat, rot=(0, 0, 0), scale=(1, 1, 1)):
-    bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, major_segments=96, minor_segments=16,
-                                     location=loc, rotation=rot)
+    major_segs, minor_segs = (64, 12) if LOW_POLY else (96, 16)
+    bpy.ops.mesh.primitive_torus_add(major_radius=major, minor_radius=minor, major_segments=major_segs,
+                                     minor_segments=minor_segs, location=loc, rotation=rot)
     obj = finish_mesh(bpy.context.active_object, name, None, mat)
     obj.scale = scale
     return obj
@@ -402,6 +415,8 @@ UP, DOWN = "#2BD47D", "#FF5A6A"
 SHOP_LIGHTS = ("#FFE3B8", "#CFE0FF", "#FFD08A", "#BFD2FF")
 SHOP_PITCH = 4.6
 WALL_X = 4.4
+FLOOR_CHECKER = ("#16255A", "#0B1536")
+FLOOR_CELLS = 24
 
 
 def text(name, body, size, loc, rot, mat, align="CENTER", extrude=0.01):
@@ -497,9 +512,9 @@ def build_mall(frames):
     floor = material("floor", "#0E1A3E", rough=0.14, coat=0.5)
     nodes, links = floor.node_tree.nodes, floor.node_tree.links
     checker = nodes.new("ShaderNodeTexChecker")
-    checker.inputs["Color1"].default_value = srgb("#16255A")
-    checker.inputs["Color2"].default_value = srgb("#0B1536")
-    checker.inputs["Scale"].default_value = 24.0
+    checker.inputs["Color1"].default_value = srgb(FLOOR_CHECKER[0])
+    checker.inputs["Color2"].default_value = srgb(FLOOR_CHECKER[1])
+    checker.inputs["Scale"].default_value = float(FLOOR_CELLS)
     links.new(checker.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
     bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 14, -0.42))
     finish_mesh(bpy.context.active_object, "floor", (2 * WALL_X + 8, 48, 1), floor)
@@ -680,12 +695,77 @@ def build_avatar(scene, kind):
     render_settings(scene, 768, 768, AVATAR_FRAMES, True)
 
 
+# ---------------------------------------------------------------- web export (three.js lights and animates)
+WEB_SUBSURF = 1  # subdivision level baked into the rounded boxes; the renders use 2 (viewport) / 3 (render)
+WEB_TEXT_RES = 3  # curve steps per glyph segment when text becomes a mesh; Blender's default is 12
+FLOOR_TILE_PX = 256
+
+
+def web_floor():
+    """glTF cannot carry the procedural checker: swap in a 2x2-cell image repeated over the same 24x24 cells."""
+    mat = bpy.data.materials["floor"]
+    nodes = mat.node_tree.nodes
+    half = FLOOR_TILE_PX // 2
+    cells = [hex_rgb(c) + [1.0] for c in FLOOR_CHECKER]
+    img = bpy.data.images.new("floor_checker", FLOOR_TILE_PX, FLOOR_TILE_PX)
+    img.pixels = [v for y in range(FLOOR_TILE_PX) for x in range(FLOOR_TILE_PX)
+                  for v in cells[(x // half + y // half) % 2]]
+    img.pack()
+    tex = nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    nodes.remove(next(n for n in nodes if n.type == "TEX_CHECKER"))
+    mat.node_tree.links.new(tex.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+    for loop_uv in bpy.data.objects["floor"].data.uv_layers.active.data:
+        loop_uv.uv = loop_uv.uv * (FLOOR_CELLS / 2)
+
+
+def bake_for_web():
+    """Freeze frame 1, drop all animation and turn text and modifier stacks into plain meshes."""
+    scene = bpy.context.scene
+    scene.frame_set(1)
+    objs = list(scene.objects)
+    for obj in objs:
+        obj.animation_data_clear()
+        if obj.type == "FONT":
+            obj.data.resolution_u = WEB_TEXT_RES
+        for mod in obj.modifiers:
+            if mod.type == "SUBSURF":
+                mod.levels = WEB_SUBSURF
+    shapes = [o for o in objs if o.type in ("MESH", "FONT")]
+    for obj in objs:
+        obj.select_set(obj in shapes)
+    bpy.context.view_layer.objects.active = shapes[0]
+    bpy.ops.object.make_single_user(type="SELECTED_OBJECTS", obdata=True)
+    bpy.ops.object.convert(target="MESH")
+    for obj in shapes:
+        obj.data.name = obj.name
+
+
+def export_web(out):
+    global LOW_POLY
+    LOW_POLY = True
+    os.makedirs(out, exist_ok=True)
+    jobs = (("scout-a.glb", lambda: make_scout("a")), ("scout-b.glb", lambda: make_scout("b")),
+            ("coin.glb", make_coin), ("mall.glb", lambda: (build_mall(HERO_FRAMES), web_floor())))
+    for name, build in jobs:
+        reset_scene()
+        build()
+        bake_for_web()
+        bpy.ops.export_scene.gltf(filepath=os.path.join(out, name), export_format="GLB", export_yup=True,
+                                  export_apply=True, export_animations=False, export_cameras=False,
+                                  export_lights=False, export_extras=False,
+                                  export_draco_mesh_compression_enable=False)
+
+
 def main():
     if bpy.app.version < MIN_BLENDER:
         fail(f"needs Blender {'.'.join(map(str, MIN_BLENDER))} or later, this is {bpy.app.version_string}")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     opts = parse_args(argv)
     mode = opts["mode"]
+    if mode == "web":
+        export_web(opts["out"])
+        return
 
     scene = reset_scene()
     stage(scene, mode != "hero")

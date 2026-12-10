@@ -11,6 +11,7 @@ import type { InjectedWallet } from "../lib/wallet";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { AgentsPanel } from "./AgentsPanel";
 import { CreatePlanForm } from "./CreatePlanForm";
+import { LiveMall } from "./LiveMall";
 import { MandateHistory } from "./MandateHistory";
 import type { OwnerOps } from "./ownerOps";
 import { PlanCard } from "./PlanCard";
@@ -81,6 +82,7 @@ export function Dashboard({ api, session, explorerUrl, getWallet }: Props) {
             </h2>
             {statement ? <Plans plans={statement.plans} agents={agentList} ops={ops} now={now} /> : <p className="empty panel">Loading plans…</p>}
           </section>
+          <LiveMall statement={statement} />
           <ActivityTimeline requests={statement?.requests ?? []} now={now} />
           <ReceiptsList receipts={statement?.receipts ?? []} />
         </div>
