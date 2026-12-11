@@ -1,7 +1,7 @@
 import type { PendingAction, PreparedAction } from "@agent-bank/sdk";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "../../src/components/Dashboard";
 import type { OwnerOps } from "../../src/components/ownerOps";
 import { PlanControls } from "../../src/components/PlanControls";
@@ -168,33 +168,155 @@ describe("PlanControls", () => {
   });
 });
 
+const SESSION = { token: "t", owner: OWNER, eoa: EOA, expiresAt: NOW + 60 };
+
+function renderDashboard(api: BankApi = fakeApi()): BankApi {
+  render(
+    <StatusProvider>
+      <Dashboard api={api} session={SESSION} explorerUrl="https://sepolia.basescan.org" getWallet={() => fakeWallet()} />
+    </StatusProvider>,
+  );
+  return api;
+}
+
+/** Browsers will not focus an element inside an inert subtree; jsdom does, so the tests that need it say so. */
+function focusSkipsInert(): void {
+  const focus = HTMLElement.prototype.focus;
+  vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+    if (this.closest("[inert]")) return;
+    focus.call(this, options);
+  });
+}
+
 describe("Dashboard", () => {
-  it("loads the statement and agents and renders every panel", async () => {
-    const api = fakeApi();
-    render(
-      <StatusProvider>
-        <Dashboard api={api} session={{ token: "t", owner: OWNER, eoa: EOA, expiresAt: NOW + 60 }} explorerUrl="https://sepolia.basescan.org" getWallet={() => fakeWallet()} />
-      </StatusProvider>,
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("opens on the full-screen Stock Mall with the plan floating over it", async () => {
+    renderDashboard();
+    const mall = await screen.findByRole("region", { name: "Stock Mall" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Stock Allowance");
+    const hud = await within(mall).findByRole("group", { name: "Plan #1" });
+    expect(hud.textContent).toContain("@atlas");
+    expect(hud.textContent).toContain("8.00 of 20.00 USDC left this week");
+    expect(within(mall).getByRole("complementary", { name: "Stock Mall ledger" })).toBeTruthy();
+    expect(within(mall).getByText(/refreshing every 15 s/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Webhooks" })).toBeNull();
+  });
+
+  it("slides the owner tools over the mall and closes them with Escape", async () => {
+    focusSkipsInert();
+    const user = userEvent.setup();
+    renderDashboard();
+    const open = await screen.findByRole("button", { name: "Owner tools" });
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+    await user.click(open);
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    const tools = screen.getByRole("region", { name: "Owner tools" });
+    for (const name of ["Activity", "Receipts", "Mandate history", "Webhooks"]) {
+      expect(within(tools).getByRole("heading", { name })).toBeTruthy();
+    }
+    expect(await within(tools).findByText("8.00 of 20.00 left")).toBeTruthy();
+    // The drawer covers the controls, so they leave the tab order until it closes.
+    expect(open.closest("[inert]")).toBeTruthy();
+    const field = within(tools).getAllByRole("textbox")[0]!;
+    field.addEventListener("keydown", (event) => event.preventDefault());
+    field.focus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("region", { name: "Owner tools" })).toBeTruthy();
+    tools.focus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Owner tools" })).toBeNull();
+    expect(document.activeElement).toBe(open);
+    expect(open.closest("[inert]")).toBeNull();
+  });
+
+  it("hands focus back to the Owner tools button when Close puts the drawer away", async () => {
+    focusSkipsInert();
+    const user = userEvent.setup();
+    renderDashboard();
+    const open = await screen.findByRole("button", { name: "Owner tools" });
+    await user.click(open);
+    await user.click(within(screen.getByRole("region", { name: "Owner tools" })).getByRole("button", { name: "Close" }));
+    expect(document.activeElement).toBe(open);
+  });
+
+  it("takes the whole page full screen, so the status messages stay visible", async () => {
+    const user = userEvent.setup();
+    const request = vi.fn(async () => undefined);
+    Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: true });
+    document.documentElement.requestFullscreen = request;
+    try {
+      renderDashboard();
+      await user.click(await screen.findByRole("button", { name: "Full screen" }));
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.contexts[0]).toBe(document.documentElement);
+    } finally {
+      Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+      Reflect.deleteProperty(document, "fullscreenEnabled");
+    }
+  });
+
+  it("says the plans are loading, not missing, before the first statement arrives", async () => {
+    renderDashboard(fakeApi({ statement: vi.fn(() => new Promise<never>(() => undefined)) }));
+    const mall = await screen.findByRole("region", { name: "Stock Mall" });
+    expect(within(mall).getByRole("group", { name: "Loading your plans" })).toBeTruthy();
+    expect(within(mall).queryByRole("group", { name: "No plan yet" })).toBeNull();
+  });
+
+  it("says the plans are unavailable, not missing, when the statement fails", async () => {
+    renderDashboard(
+      fakeApi({
+        statement: vi.fn(async () => {
+          throw new Error("Could not reach the bank.");
+        }),
+      }),
     );
+    const mall = await screen.findByRole("region", { name: "Stock Mall" });
+    expect(await within(mall).findByRole("group", { name: "Plans unavailable" })).toBeTruthy();
+    expect(within(mall).queryByRole("group", { name: "No plan yet" })).toBeNull();
+  });
+
+  it("hides the ledger to show more of the mall, and brings it back", async () => {
+    const user = userEvent.setup();
+    renderDashboard();
+    const toggle = await screen.findByRole("button", { name: "Ledger" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    await user.click(toggle);
+    expect(screen.queryByRole("complementary", { name: "Stock Mall ledger" })).toBeNull();
+    await user.click(toggle);
+    expect(screen.getByRole("complementary", { name: "Stock Mall ledger" })).toBeTruthy();
+  });
+
+  it("still opens the mall before the first plan, pointing at the owner tools", async () => {
+    renderDashboard(fakeApi({ statement: vi.fn(async () => makeStatement({ plans: [], requests: [], receipts: [] })) }));
+    const mall = await screen.findByRole("region", { name: "Stock Mall" });
+    expect((await within(mall).findByRole("group", { name: "No plan yet" })).textContent).toContain("Owner tools");
+  });
+
+  it("switches to the list view with every panel, and back to the mall", async () => {
+    const user = userEvent.setup();
+    renderDashboard();
+    await user.click(await screen.findByRole("button", { name: "List view" }));
     expect(await screen.findByText("8.00 of 20.00 left")).toBeTruthy();
-    expect(await screen.findByRole("heading", { name: "Activity" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Activity" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Receipts" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Mandate history" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Webhooks" })).toBeTruthy();
     expect(await screen.findAllByRole("link", { name: "Public page" })).toHaveLength(2);
     expect(screen.getByText(/refreshing every 15 s/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Mall view" }));
+    expect(screen.getByRole("region", { name: "Stock Mall" })).toBeTruthy();
   });
 
   it("shows the error banner when the statement fails", async () => {
-    const api = fakeApi({
-      statement: vi.fn(async () => {
-        throw new Error("Could not reach the bank.");
+    renderDashboard(
+      fakeApi({
+        statement: vi.fn(async () => {
+          throw new Error("Could not reach the bank.");
+        }),
       }),
-    });
-    render(
-      <StatusProvider>
-        <Dashboard api={api} session={{ token: "t", owner: OWNER, eoa: EOA, expiresAt: NOW + 60 }} explorerUrl="https://sepolia.basescan.org" getWallet={() => fakeWallet()} />
-      </StatusProvider>,
     );
     expect((await screen.findByText("Could not reach the bank.")).getAttribute("role")).toBe("alert");
   });

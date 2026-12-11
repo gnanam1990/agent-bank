@@ -31,6 +31,10 @@ type Props = {
     /** A demo story's weekly cap, when the week should be worked out from the beats so far. */
     readonly storyCap?: string;
   };
+  /** "panel" frames the mall in the page; "immersive" lets it fill its container, the ledger floating over it. */
+  readonly variant?: "panel" | "immersive";
+  /** Immersive: whether the ledger floats over the mall or is put away. */
+  readonly showLedger?: boolean;
 };
 
 /** Loads three.js and the mall only where WebGL exists, so tests and old browsers get the fallback. */
@@ -48,7 +52,7 @@ function historyOf(beats: readonly MallBeat[], replay: number): readonly MallBea
   return beats.slice(0, Math.max(beats.length - replay, 0));
 }
 
-export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_REPLAY, idleCaption, fallback, createEngine = loadMallEngine, ledger }: Props) {
+export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_REPLAY, idleCaption, fallback, createEngine = loadMallEngine, ledger, variant = "panel", showLedger = true }: Props) {
   const isStill = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<MallEngine | null>(null);
@@ -209,21 +213,7 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
     <MallLedger beats={listed} scouts={ledger.scouts} cast={cast} clock={mode === "live" ? "time" : "step"} storyCap={ledger.storyCap} pick={pick} onPick={setPick} />
   ) : null;
 
-  if (!isDrawn) {
-    const still = <>{fallback ?? <ScoutsShowcase />}</>;
-    return side ? (
-      <div className="stock-mall-wrap">
-        <div className="stock-mall-grid">
-          {still}
-          {side}
-        </div>
-      </div>
-    ) : (
-      still
-    );
-  }
-
-  const scene = (
+  const body = isDrawn ? (
     <figure className="stock-mall" aria-label={label}>
       <div className="stock-mall-stage">
         <canvas ref={canvasRef} className="stock-mall-canvas" aria-hidden="true" />
@@ -242,15 +232,26 @@ export function StockMall({ label, mode, beats, stage, cast, replay = DEFAULT_RE
         </span>
       </figcaption>
     </figure>
+  ) : (
+    <>{fallback ?? <ScoutsShowcase />}</>
   );
+
+  if (variant === "immersive") {
+    return (
+      <div className={isDrawn ? "mall-immersive" : "mall-immersive is-still"}>
+        {body}
+        {showLedger ? side : null}
+      </div>
+    );
+  }
   return side ? (
     <div className="stock-mall-wrap">
       <div className="stock-mall-grid">
-        {scene}
+        {body}
         {side}
       </div>
     </div>
   ) : (
-    scene
+    body
   );
 }

@@ -1,4 +1,6 @@
-/* Tokens, base elements and atoms; dashboard layout, plan card and timeline; panels, sign-in, public page, toast. */
+/* Tokens, base elements and atoms; dashboard layout, plan card and timeline; panels, sign-in, public page, toast;
+   the full-screen mall view. */
 @import "./styles/base.css";
 @import "./styles/dashboard.css";
 @import "./styles/pages.css";
+@import "./styles/mall-view.css";

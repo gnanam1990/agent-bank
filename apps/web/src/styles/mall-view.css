@@ -1,0 +1,321 @@
+/* The owner dashboard as one full-screen Stock Mall: the scene fills the window under the header, and the plan's
+   week, the controls, the ledger and the owner tools float over it as dark glass panels. */
+
+#root:has(.dashboard.is-mall) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.dashboard.is-mall {
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mall-view {
+  /* Opaque enough that the small muted text keeps 4.5:1 even over the brightest shop sign behind it. */
+  --glass: color-mix(in srgb, var(--second) 84%, transparent);
+  --glass-line: color-mix(in srgb, var(--main) 16%, transparent);
+  position: relative;
+  height: 100%;
+  min-height: 30rem;
+  overflow: hidden;
+  background: var(--hero-bg);
+  color: var(--hero-fg);
+}
+
+.mall-scene {
+  position: absolute;
+  inset: 0;
+}
+
+/* The scene: the canvas fills the view; the caption floats at the bottom like a subtitle. */
+.mall-immersive,
+.mall-immersive .stock-mall,
+.mall-immersive .stock-mall-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.mall-immersive .stock-mall {
+  margin: 0;
+  display: block;
+}
+
+.mall-immersive .stock-mall-stage {
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.mall-immersive figcaption {
+  position: absolute;
+  left: 50%;
+  bottom: 1.2rem;
+  max-width: min(46rem, calc(100% - 2rem));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.mall-immersive .stock-mall-caption {
+  min-height: 0;
+  padding: 0.55rem 1.1rem;
+  font-size: clamp(0.9rem, 0.8rem + 0.4vw, 1.1rem);
+  text-align: center;
+  color: var(--hero-fg);
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  backdrop-filter: blur(10px);
+}
+
+.mall-immersive .showcase-toggle {
+  right: 1rem;
+  bottom: 1.2rem;
+}
+
+/* No 3D (reduced motion, no WebGL): the still showcase scrolls inside the view instead of being cut off. */
+.mall-immersive.is-still {
+  display: grid;
+  place-items: start center;
+  padding: 16rem 1rem 2rem;
+  overflow-y: auto;
+}
+
+/* The ledger and the inspector: a glass column on the right, recoloured for the dark scene. */
+.mall-immersive .mall-ledger {
+  --text: var(--main);
+  --muted: var(--hero-muted);
+  --line: var(--glass-line);
+  --line-strong: color-mix(in srgb, var(--main) 30%, transparent);
+  --surface: color-mix(in srgb, var(--main) 8%, transparent);
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: min(21rem, calc(100% - 2rem));
+  max-height: calc(100% - 5.6rem);
+  margin: 0;
+  padding: 0.9rem;
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius);
+  backdrop-filter: blur(12px);
+}
+
+.mall-immersive .mall-ledger-rows {
+  max-height: none;
+}
+
+.mall-immersive .mall-inspector {
+  background: color-mix(in srgb, var(--main) 9%, transparent);
+  box-shadow: none;
+}
+
+/* The plan's week and the controls: top left, over the scene. */
+.mall-hud {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  max-width: min(22rem, calc(100% - 2rem));
+  pointer-events: none;
+}
+
+.mall-hud > * {
+  pointer-events: auto;
+}
+
+.mall-hud-card {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.85rem 1rem;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius);
+  backdrop-filter: blur(12px);
+}
+
+.mall-hud-card p {
+  margin: 0;
+}
+
+.mall-hud-eyebrow {
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hero-muted);
+}
+
+.mall-hud-agent {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.mall-hud-agent span {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--hero-muted);
+}
+
+.mall-hud-meter {
+  height: 6px;
+  margin: 0.25rem 0;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--main) 14%, transparent);
+  border-radius: 999px;
+}
+
+.mall-hud-meter span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 600ms var(--ease);
+}
+
+.mall-hud-left {
+  font-size: 0.9rem;
+}
+
+.mall-hud-fresh {
+  font-size: 0.75rem;
+  color: var(--hero-muted);
+}
+
+.mall-hud-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.mall-hud-btn {
+  padding: 0.4rem 0.85rem;
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--hero-fg);
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: border-color 150ms var(--ease), background 150ms var(--ease);
+}
+
+.mall-hud-btn:hover {
+  border-color: var(--hero-fg);
+}
+
+.mall-hud-btn.is-primary,
+.mall-hud-btn[aria-expanded="true"] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.mall-hud-btn:focus-visible {
+  outline: 2px solid var(--hero-fg);
+  outline-offset: 2px;
+}
+
+.mall-banner {
+  margin: 0;
+}
+
+/* The owner tools: a light drawer that slides over the left of the mall, with every panel of the list view. */
+.mall-tools {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  width: min(30rem, 100%);
+  padding: 1rem;
+  overflow-y: auto;
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: 0 0 60px -10px color-mix(in srgb, var(--second) 70%, transparent);
+  animation: mall-tools-in 260ms var(--ease);
+}
+
+.mall-tools[hidden] {
+  display: none;
+}
+
+.mall-tools:focus {
+  outline: none;
+}
+
+.mall-tools-head {
+  position: sticky;
+  top: -1rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -1rem -1rem 0;
+  padding: 0.8rem 1rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.mall-tools-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+@keyframes mall-tools-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+
+/* A phone: the ledger becomes a sheet along the bottom, above the caption. */
+@media (max-width: 719px) {
+  .mall-immersive .mall-ledger {
+    top: auto;
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: 4.4rem;
+    width: auto;
+    max-height: 38%;
+  }
+
+  .mall-hud {
+    top: 0.6rem;
+    left: 0.6rem;
+  }
+
+  /* The caption keeps clear of the pause button in the corner. */
+  .mall-immersive figcaption {
+    left: 0.6rem;
+    right: 8.5rem;
+    max-width: none;
+    transform: none;
+  }
+
+  .mall-immersive .stock-mall-caption {
+    text-align: left;
+    border-radius: var(--radius);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mall-tools {
+    animation: none;
+  }
+
+  .mall-hud-meter span {
+    transition: none;
+  }
+}
