@@ -109,7 +109,7 @@ export function SignIn({ api, getWallet, explorerUrl, onSignedIn }: Props) {
         <h1 id="signin-title">
           A weekly stock allowance your agent <span className="accent-word">cannot</span> overspend.
         </h1>
-        <p className="lead">Set a cap in test USDC, hand the plan to an agent, swap agents or revoke at any time. Every decision is on Base Sepolia.</p>
+        <p className="lead">Set a cap in test USDC, hand the plan to an agent, swap agents or revoke at any time. Spends settle on Base Sepolia. The animation is illustrative.</p>
         <StockMall
           label="Stock Mall demo: two agent Scouts share one capped weekly plan"
           mode="loop"

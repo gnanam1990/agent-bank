@@ -1,0 +1,33 @@
+{
+  "address": "0xffe55606a9e426371d98f8af88c199ea984907ec",
+  "stock": "0xb2000000000000000000001e800a7f5189430cD0",
+  "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+  "nav": "358.19403580",
+  "round": "36893488147419105160",
+  "receipts": [
+    {
+      "event": "PlanCreated",
+      "block": 69399479,
+      "hash": "0xd88fcb8d65cd5a96ddaab4a90faf3e73ea0ecf3f3a5fc36bd16f36466698970a",
+      "left": 20
+    },
+    {
+      "event": "Spent",
+      "block": 69399622,
+      "hash": "0x882ac22bee89f8e3854e4be2b267988717beeb1e94510daf1f6760c84c192e5d",
+      "left": 8
+    },
+    {
+      "event": "AgentReplaced",
+      "block": 69399643,
+      "hash": "0xe194d4219633345c77fe884369eb330be002746c479c82f9498d8e494cbad6b4",
+      "left": 8
+    },
+    {
+      "event": "Spent",
+      "block": 69399733,
+      "hash": "0x78ac8f6a3e83ee14d1718b32e507bb0280ac837dc8b5040ac23681fb6a069400",
+      "left": 0
+    }
+  ]
+}

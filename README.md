@@ -6,6 +6,12 @@ hand over to agent B, and B can spend at most the 8 that remain.
 
 Built for Base Stocks Maxxing (Agentic Stock Finance track). Testnet only; simulated stock fills.
 
+**[Open the interactive replay](https://gnanam1990.github.io/agent-bank/)** · [Watch the 65-second demo](https://gnanam1990.github.io/agent-bank/Agent-Bank-Demo.mp4) · [Check the evidence](docs/REPLAY.md)
+
+The public page replays Plan #2 without a wallet. Inspect the four transaction links, then try a different
+request with the slider. The three refusal and skip examples are local simulations. The owner dashboard
+and bank API run separately. No funds move when you open the replay.
+
 ## Status
 
 | Slice | State |
@@ -41,7 +47,19 @@ Built for Base Stocks Maxxing (Agentic Stock Finance track). Testnet only; simul
 
 ## Run
 
-Foundry is installed at `%USERPROFILE%\.foundry\bin` (not on PATH by default).
+For the public replay, use Node 22.13+ with npm from the repository root.
+
+```sh
+npm ci
+npm run verify:replay  # read-only historical Base Sepolia calls, no keys
+npm run build:replay
+python3 -m http.server 4173 --bind 127.0.0.1 --directory apps/web/dist
+```
+
+Open http://127.0.0.1:4173/. The normal dashboard build uses the same dist directory.
+To test contracts, run `git submodule update --init` and `(cd contracts && forge test)`.
+
+On Windows, Foundry is installed at `%USERPROFILE%\.foundry\bin` (not on PATH by default).
 
 ```powershell
 cd contracts
