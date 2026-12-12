@@ -1,5 +1,7 @@
 # Agent Bank — hackathon and grants
 
+[Current demo and recorded transactions](../REPLAY.md) · [Working release](../../README.md)
+
 ## Immediate target
 
 **Base Stocks Maxxing · Agentic Stock Finance track**  
