@@ -13,6 +13,7 @@ assets/agents/renders/
 # Node
 node_modules/
 dist/
+apps/web/replay-dist/
 .next/
 coverage/
 

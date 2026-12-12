@@ -21,6 +21,8 @@ export interface MallEngineOptions {
   /** The Scouts in the mall: both for a plan, a single one on an agent's public page. */
   readonly cast: readonly Actor[];
   readonly stage: Stage;
+  /** Continue the story clock for captions and receipts visible below the canvas. */
+  readonly advanceOffscreen?: boolean;
   /** Called when the viewer clicks a Scout or a shop. */
   readonly onPick?: (pick: MallPick) => void;
 }

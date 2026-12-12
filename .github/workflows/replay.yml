@@ -22,7 +22,7 @@ jobs:
       - run: npm run build:replay
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: apps/web/dist
+          path: apps/web/replay-dist
   deploy:
     needs: build
     permissions:
