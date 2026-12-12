@@ -31,6 +31,8 @@ services:
       # Relative to the repository root. BANK_PUBLIC_URL and DASHBOARD_ORIGIN default to RENDER_EXTERNAL_URL.
       - key: DASHBOARD_DIR
         value: apps/web/dist
+      - key: BUILDER_CODE
+        value: "bc_kuedkyk6"
       - key: CONFIRMATIONS
         value: "2"
       # The public https://sepolia.base.org endpoint refuses eth_getLogs spans over 200 blocks.
