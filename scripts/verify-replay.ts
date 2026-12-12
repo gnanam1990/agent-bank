@@ -6,11 +6,11 @@ import { PLANS_ABI as abi } from "../services/bank/src/chain/abi.js";
 import { builderCodeSuffix } from "../services/bank/src/chain/viemChain.js";
 import { Attribution } from "ox/erc8021";
 import proof from "../apps/web/src/replay/plan.json" with { type: "json" };
-import deployment from "../contracts/deployments/base-sepolia.json" with { type: "json" };
 
 const client = createPublicClient({ chain: baseSepolia, transport: http(process.env.BASE_SEPOLIA_RPC_URL) });
 const address = proof.address as `0x${string}`;
-assert.equal(address, deployment.plans);
+// Pin this historical deployment independently of the current bank configuration.
+assert.equal(address, "0xffe55606a9e426371d98f8af88c199ea984907ec");
 assert.equal(await client.getChainId(), 84532);
 let signer = "";
 let total = 0n;

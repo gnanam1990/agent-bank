@@ -49,10 +49,10 @@ For the public replay, use Node 22.13+ with npm from the repository root.
 npm ci
 npm run verify:replay  # read-only historical Base Sepolia calls, no keys
 npm run build:replay
-python3 -m http.server 4173 --bind 127.0.0.1 --directory apps/web/dist
+python3 -m http.server 4173 --bind 127.0.0.1 --directory apps/web/replay-dist
 ```
 
-Open http://127.0.0.1:4173/. The normal dashboard build uses the same dist directory.
+Open http://127.0.0.1:4173/. The owner dashboard builds separately to `apps/web/dist`.
 To test contracts in a POSIX shell, run `git submodule update --init` and `(cd contracts && forge test)`.
 
 On Windows, these examples assume Foundry is installed at `%USERPROFILE%\.foundry\bin` (not on PATH by default).

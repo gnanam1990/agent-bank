@@ -36,7 +36,7 @@ git submodule update --init
 (cd contracts && forge test)
 ```
 
-Both web builds replace `apps/web/dist`. Build the intended mode last. For GitHub Pages, [the workflow](.github/workflows/replay.yml) runs the replay build. For a bank deployment, build the normal dashboard.
+The dashboard builds into `apps/web/dist`. Keep the static replay in `apps/web/replay-dist` so neither build replaces the other. For GitHub Pages, [the workflow](.github/workflows/replay.yml) runs the replay build. For a bank deployment, build the normal dashboard.
 
 The default suite skips network-dependent checks. To include them, use the following POSIX shell commands with network access. The fork runs locally.
 

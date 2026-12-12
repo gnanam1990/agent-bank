@@ -43,7 +43,7 @@ git clone https://github.com/gnanam1990/agent-bank.git
 cd agent-bank
 npm ci
 npm run build:replay
-python3 -m http.server 4173 --bind 127.0.0.1 --directory apps/web/dist
+python3 -m http.server 4173 --bind 127.0.0.1 --directory apps/web/replay-dist
 ```
 
 Open [localhost:4173](http://127.0.0.1:4173/). Python 3 serves the static files. Stop it with Ctrl+C. To independently check the historical receipts and balances, run the following from a second terminal in the repository root.

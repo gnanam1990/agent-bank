@@ -179,22 +179,26 @@ async function buildMall(canvas: HTMLCanvasElement, options: Parameters<CreateMa
   const sizeWatch = new ResizeObserver(resize);
   sizeWatch.observe(canvas);
 
+  let visible = true;
   let last = performance.now();
   const frame = (time: number): void => {
     timeline.tick(time - last);
     last = time;
+    if (!visible) return;
     for (const rig of Object.values(scouts)) rig?.idle(timeline.now);
     props.idle(timeline.now);
     composer.render();
   };
-  // Off screen the mall stops drawing and stops the clock, so no beat plays to an empty room.
+  // Only the public replay has a separate timeline that must advance while the canvas is out of view.
   const start = (): void => {
     last = performance.now();
     renderer.setAnimationLoop(frame);
   };
   const viewWatch = new IntersectionObserver((entries) => {
     // Only the newest entry says where the canvas is now.
-    if (entries.at(-1)?.isIntersecting) start();
+    visible = entries.at(-1)?.isIntersecting ?? false;
+    if (options.advanceOffscreen) return;
+    if (visible) start();
     else renderer.setAnimationLoop(null);
   });
   viewWatch.observe(canvas);

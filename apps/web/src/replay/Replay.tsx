@@ -61,7 +61,7 @@ export function Replay() {
     async function play(surface: HTMLCanvasElement) {
       const { createMallEngine } = await import("../mall/engine");
       if (stopped) return;
-      const scene = await createMallEngine(surface, { cast: ["a", "b"], stage: { holder: "a", revoked: false } });
+      const scene = await createMallEngine(surface, { cast: ["a", "b"], advanceOffscreen: true, stage: { holder: "a", revoked: false } });
       if (stopped) return scene.dispose();
       engine.current = scene;
       scene.setPaused(pausedRef.current);
